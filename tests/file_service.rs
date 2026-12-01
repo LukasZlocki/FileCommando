@@ -13,6 +13,8 @@ type Moves = Rc<RefCell<Vec<(PathBuf, PathBuf)>>>;
 #[derive(Default)]
 struct RecordingFs {
     moves: Moves,
+    deletes: Rc<RefCell<Vec<PathBuf>>>,
+    destination_exists: bool,
 }
 
 impl FileSystem for RecordingFs {
@@ -31,9 +33,38 @@ impl FileSystem for RecordingFs {
         Ok(())
     }
 
-    fn delete(&self, _path: &Path) -> Result<(), DomainError> {
+    fn delete(&self, path: &Path) -> Result<(), DomainError> {
+        self.deletes.borrow_mut().push(path.to_path_buf());
         Ok(())
     }
+
+    fn exists(&self, _path: &Path) -> bool {
+        self.destination_exists
+    }
+}
+
+#[test]
+fn move_over_existing_destination_deletes_it_first() {
+    let fs = RecordingFs {
+        destination_exists: true,
+        ..Default::default()
+    };
+    let moves = Rc::clone(&fs.moves);
+    let deletes = Rc::clone(&fs.deletes);
+    let service = FileService::new(fs);
+
+    service
+        .execute(&FileOperation::Move {
+            source: "/src/a.txt".into(),
+            destination: "/dst/a.txt".into(),
+        })
+        .unwrap();
+
+    assert_eq!(*deletes.borrow(), vec![PathBuf::from("/dst/a.txt")]);
+    assert_eq!(
+        *moves.borrow(),
+        vec![(PathBuf::from("/src/a.txt"), PathBuf::from("/dst/a.txt"))]
+    );
 }
 
 #[test]

@@ -16,6 +16,17 @@ pub enum Action {
     Copy,
     Move,
     Delete,
+    Confirm,
+    Cancel,
+}
+
+/// Keys handled while a confirmation dialog is open. Every other key is ignored.
+pub fn map_dialog_key(key: KeyEvent) -> Option<Action> {
+    match key.code {
+        KeyCode::Enter | KeyCode::Char('y' | 'Y') => Some(Action::Confirm),
+        KeyCode::Esc | KeyCode::Char('n' | 'N') => Some(Action::Cancel),
+        _ => None,
+    }
 }
 
 pub fn map_key(key: KeyEvent) -> Option<Action> {

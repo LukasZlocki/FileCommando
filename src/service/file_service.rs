@@ -1,3 +1,5 @@
+use std::path::Path;
+
 use crate::domain::error::DomainError;
 use crate::domain::operation::FileOperation;
 use crate::domain::ports::FileSystem;
@@ -17,11 +19,17 @@ impl<F: FileSystem> FileService<F> {
             FileOperation::Copy {
                 source,
                 destination,
-            } => self.fs.copy(source, destination),
+            } => {
+                self.clear_destination(destination)?;
+                self.fs.copy(source, destination)
+            }
             FileOperation::Move {
                 source,
                 destination,
-            } => self.fs.move_path(source, destination),
+            } => {
+                self.clear_destination(destination)?;
+                self.fs.move_path(source, destination)
+            }
             FileOperation::Delete { path } => self.fs.delete(path),
             FileOperation::Rename { path, new_name } => {
                 let parent = path.parent().ok_or_else(|| {
@@ -30,5 +38,13 @@ impl<F: FileSystem> FileService<F> {
                 self.fs.move_path(path, &parent.join(new_name))
             }
         }
+    }
+
+    /// Copy and move replace an existing destination, so the new item never fails on a name clash.
+    fn clear_destination(&self, destination: &Path) -> Result<(), DomainError> {
+        if self.fs.exists(destination) {
+            self.fs.delete(destination)?;
+        }
+        Ok(())
     }
 }
