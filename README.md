@@ -222,10 +222,3 @@ FileCommando uses a layered architecture:
 
 All code is compiled to native machine code for maximum performance.
 
-## License
-
-[Specify your license here]
-
-## Contributing
-
-[Contribution guidelines here]
