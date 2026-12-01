@@ -13,6 +13,10 @@ impl<F: FileSystem> NavigationService<F> {
         Self { fs }
     }
 
+    pub fn filesystem(&self) -> &F {
+        &self.fs
+    }
+
     pub fn open(&self, dir: PathBuf) -> Result<Panel, DomainError> {
         let mut panel = Panel::new(PathBuf::new());
         self.change_dir(&mut panel, dir)?;

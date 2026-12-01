@@ -1,23 +1,32 @@
 use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::{Duration, Instant};
 
 use file_commando::domain::entry::{FileEntry, FileKind, Permissions};
 use file_commando::domain::error::DomainError;
 use file_commando::domain::ports::FileSystem;
+use file_commando::domain::settings::Settings;
 use file_commando::service::navigation_service::NavigationService;
 use file_commando::ui::app::{App, Side};
-use file_commando::domain::settings::Settings;
+use file_commando::ui::input::Action;
 
 use std::path::Path;
 
 #[derive(Default, Clone)]
 struct MockFileSystem {
     directories: std::collections::HashMap<String, Vec<FileEntry>>,
+    ops: Arc<Mutex<Vec<String>>>,
 }
 
 impl MockFileSystem {
     fn with_dir(mut self, path: &str, entries: Vec<FileEntry>) -> Self {
         self.directories.insert(path.to_string(), entries);
         self
+    }
+
+    fn recorded(&self) -> Vec<String> {
+        self.ops.lock().unwrap().clone()
     }
 
     fn dir(name: &str) -> FileEntry {
@@ -49,16 +58,36 @@ impl FileSystem for MockFileSystem {
             .ok_or_else(|| DomainError::Storage("Directory not found".into()))
     }
 
-    fn copy(&self, _source: &Path, _destination: &Path) -> Result<(), DomainError> {
+    fn copy(&self, source: &Path, destination: &Path) -> Result<(), DomainError> {
+        self.record("copy", source, destination);
         Ok(())
     }
 
-    fn move_path(&self, _source: &Path, _destination: &Path) -> Result<(), DomainError> {
+    fn move_path(&self, source: &Path, destination: &Path) -> Result<(), DomainError> {
+        self.record("move", source, destination);
         Ok(())
     }
 
-    fn delete(&self, _path: &Path) -> Result<(), DomainError> {
+    fn delete(&self, path: &Path) -> Result<(), DomainError> {
+        self.ops
+            .lock()
+            .unwrap()
+            .push(format!("delete {}", path.display()));
         Ok(())
+    }
+
+    fn exists(&self, _path: &Path) -> bool {
+        false
+    }
+}
+
+impl MockFileSystem {
+    fn record(&self, verb: &str, source: &Path, destination: &Path) {
+        self.ops.lock().unwrap().push(format!(
+            "{verb} {} {}",
+            source.display(),
+            destination.display()
+        ));
     }
 }
 
@@ -66,7 +95,10 @@ impl FileSystem for MockFileSystem {
 fn dual_pane_starts_with_left_pane_active() {
     let fs = MockFileSystem::default().with_dir(
         "/test",
-        vec![MockFileSystem::dir("folder1"), MockFileSystem::file("file1.txt", 100)],
+        vec![
+            MockFileSystem::dir("folder1"),
+            MockFileSystem::file("file1.txt", 100),
+        ],
     );
 
     let nav = NavigationService::new(fs);
@@ -80,7 +112,10 @@ fn dual_pane_starts_with_left_pane_active() {
 fn switching_panels_toggles_active_side() {
     let fs = MockFileSystem::default().with_dir(
         "/test",
-        vec![MockFileSystem::dir("folder1"), MockFileSystem::file("file1.txt", 100)],
+        vec![
+            MockFileSystem::dir("folder1"),
+            MockFileSystem::file("file1.txt", 100),
+        ],
     );
 
     let nav = NavigationService::new(fs);
@@ -238,10 +273,8 @@ fn both_panes_start_with_entries() {
 
 #[test]
 fn selected_entry_clamped_to_valid_range() {
-    let fs = MockFileSystem::default().with_dir(
-        "/test",
-        vec![MockFileSystem::file("file1.txt", 100)],
-    );
+    let fs =
+        MockFileSystem::default().with_dir("/test", vec![MockFileSystem::file("file1.txt", 100)]);
 
     let nav = NavigationService::new(fs);
     let settings = Settings::default();
@@ -255,4 +288,147 @@ fn selected_entry_clamped_to_valid_range() {
 
     app.handle(file_commando::ui::input::Action::Up);
     assert_eq!(app.left.selected, 0); // Can't go below 0
+}
+
+fn transfer_app(ops: &MockFileSystem) -> App<MockFileSystem> {
+    let fs = ops
+        .clone()
+        .with_dir(
+            "/test",
+            vec![
+                MockFileSystem::dir("dest"),
+                MockFileSystem::dir("folder1"),
+                MockFileSystem::file("file1.txt", 100),
+            ],
+        )
+        .with_dir("/test/dest", vec![]);
+
+    let nav = NavigationService::new(fs);
+    let mut app = App::new(nav, Settings::default(), PathBuf::from("/test")).unwrap();
+
+    // Open /test/dest in the right pane so the transfer destination differs from the source.
+    app.handle(Action::SwitchPanel);
+    let index = app
+        .right
+        .entries
+        .iter()
+        .position(|e| e.name == "dest")
+        .unwrap();
+    app.right.selected = index;
+    app.handle(Action::Enter);
+    app.handle(Action::SwitchPanel);
+    assert_eq!(app.right.current_dir, PathBuf::from("/test/dest"));
+    app
+}
+
+fn wait_for_transfer(app: &mut App<MockFileSystem>) {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while app.is_transferring() {
+        assert!(Instant::now() < deadline, "transfer did not finish");
+        app.poll_transfer();
+        thread::sleep(Duration::from_millis(5));
+    }
+}
+
+fn select_left(app: &mut App<MockFileSystem>, name: &str) {
+    app.left.selected = app
+        .left
+        .entries
+        .iter()
+        .position(|e| e.name == name)
+        .unwrap();
+}
+
+#[test]
+fn copy_transfers_marked_items_to_other_pane() {
+    let ops = MockFileSystem::default();
+    let mut app = transfer_app(&ops);
+
+    select_left(&mut app, "folder1");
+    app.handle(Action::ToggleMark);
+    select_left(&mut app, "file1.txt");
+    app.handle(Action::ToggleMark);
+    app.handle(Action::Copy);
+    wait_for_transfer(&mut app);
+
+    let recorded = ops.recorded();
+    assert_eq!(recorded.len(), 2);
+    assert!(recorded.contains(&"copy /test/folder1 /test/dest/folder1".to_string()));
+    assert!(recorded.contains(&"copy /test/file1.txt /test/dest/file1.txt".to_string()));
+    assert!(app.left.marked.is_empty());
+}
+
+#[test]
+fn copy_without_marks_transfers_item_under_cursor() {
+    let ops = MockFileSystem::default();
+    let mut app = transfer_app(&ops);
+
+    select_left(&mut app, "file1.txt");
+    app.handle(Action::Copy);
+    wait_for_transfer(&mut app);
+
+    assert_eq!(
+        ops.recorded(),
+        vec!["copy /test/file1.txt /test/dest/file1.txt".to_string()]
+    );
+}
+
+#[test]
+fn toggle_mark_advances_cursor_to_next_row() {
+    let ops = MockFileSystem::default();
+    let mut app = transfer_app(&ops);
+
+    app.handle(Action::ToggleMark);
+    assert_eq!(app.left.selected, 1);
+    assert_eq!(app.left.marked.len(), 1);
+}
+
+#[test]
+fn move_waits_for_confirmation_before_touching_fs() {
+    let ops = MockFileSystem::default();
+    let mut app = transfer_app(&ops);
+
+    select_left(&mut app, "file1.txt");
+    app.handle(Action::Move);
+    assert!(ops.recorded().is_empty());
+    assert!(!app.is_transferring());
+
+    // Keys other than Enter/Y/Esc/N are ignored while the dialog is open.
+    let before = app.left.selected;
+    app.handle(Action::Up);
+    assert_eq!(app.left.selected, before);
+    assert!(ops.recorded().is_empty());
+}
+
+#[test]
+fn confirming_move_runs_the_transfer() {
+    let ops = MockFileSystem::default();
+    let mut app = transfer_app(&ops);
+
+    select_left(&mut app, "file1.txt");
+    app.handle(Action::Move);
+    app.handle(Action::Confirm);
+    wait_for_transfer(&mut app);
+
+    assert_eq!(
+        ops.recorded(),
+        vec!["move /test/file1.txt /test/dest/file1.txt".to_string()]
+    );
+}
+
+#[test]
+fn cancelling_move_runs_nothing_and_closes_dialog() {
+    let ops = MockFileSystem::default();
+    let mut app = transfer_app(&ops);
+
+    select_left(&mut app, "file1.txt");
+    app.handle(Action::Move);
+    app.handle(Action::Cancel);
+    assert!(!app.is_transferring());
+    assert!(ops.recorded().is_empty());
+
+    // Dialog is closed, so navigation works again.
+    let before = app.left.selected;
+    app.handle(Action::Up);
+    assert_eq!(app.left.selected, before - 1);
 }

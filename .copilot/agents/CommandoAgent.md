@@ -92,6 +92,7 @@ FileCommando/
 │   │   ├── mod.rs
 │   │   ├── file_service.rs      # copy / move / delete / rename workflows
 │   │   ├── navigation_service.rs
+│   │   ├── transfer_service.rs  # copy / move batches run off the UI thread
 │   │   ├── search_service.rs    # search and filter
 │   │   ├── config_service.rs    # load/save settings
 │   │   └── job_service.rs       # batch jobs, progress reporting

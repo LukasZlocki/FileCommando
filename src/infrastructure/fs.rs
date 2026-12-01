@@ -49,20 +49,61 @@ impl FileSystem for StdFileSystem {
         copy_recursive(source, destination)
     }
 
+    fn exists(&self, path: &Path) -> bool {
+        fs::symlink_metadata(path).is_ok()
+    }
+
     fn move_path(&self, source: &Path, destination: &Path) -> Result<(), DomainError> {
         ensure_absent(destination)?;
-        fs::rename(source, destination).map_err(|e| map_io(e, source))
+        rename_or_copy(source, destination, |from, to| fs::rename(from, to))
     }
 
     fn delete(&self, path: &Path) -> Result<(), DomainError> {
-        let meta = fs::symlink_metadata(path).map_err(|e| map_io(e, path))?;
-        let result = if meta.is_dir() {
-            fs::remove_dir_all(path)
-        } else {
-            fs::remove_file(path)
-        };
-        result.map_err(|e| map_io(e, path))
+        remove_path(path)
     }
+}
+
+/// Renames `source` to `destination`. When the rename crosses devices, falls back to copy then delete.
+fn rename_or_copy(
+    source: &Path,
+    destination: &Path,
+    rename: impl FnOnce(&Path, &Path) -> std::io::Result<()>,
+) -> Result<(), DomainError> {
+    match rename(source, destination) {
+        Ok(()) => Ok(()),
+        Err(error) if is_cross_device(&error) => {
+            copy_recursive(source, destination)?;
+            remove_path(source)
+        }
+        Err(error) => Err(map_io(error, source)),
+    }
+}
+
+fn remove_path(path: &Path) -> Result<(), DomainError> {
+    let meta = fs::symlink_metadata(path).map_err(|e| map_io(e, path))?;
+    let result = if meta.is_dir() {
+        fs::remove_dir_all(path)
+    } else {
+        fs::remove_file(path)
+    };
+    result.map_err(|e| map_io(e, path))
+}
+
+#[cfg(unix)]
+fn is_cross_device(error: &std::io::Error) -> bool {
+    // errno EXDEV on Linux and macOS.
+    error.raw_os_error() == Some(18)
+}
+
+#[cfg(windows)]
+fn is_cross_device(error: &std::io::Error) -> bool {
+    // ERROR_NOT_SAME_DEVICE.
+    error.raw_os_error() == Some(17)
+}
+
+#[cfg(not(any(unix, windows)))]
+fn is_cross_device(_error: &std::io::Error) -> bool {
+    false
 }
 
 fn copy_recursive(source: &Path, destination: &Path) -> Result<(), DomainError> {
@@ -107,4 +148,25 @@ fn mode_of(meta: &fs::Metadata) -> Option<u32> {
 #[cfg(not(unix))]
 fn mode_of(_meta: &fs::Metadata) -> Option<u32> {
     None
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn move_falls_back_to_copy_and_delete_when_rename_crosses_devices() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("source.txt");
+        let destination = dir.path().join("moved.txt");
+        fs::write(&source, b"hello").unwrap();
+
+        rename_or_copy(&source, &destination, |_, _| {
+            Err(std::io::Error::from_raw_os_error(18))
+        })
+        .unwrap();
+
+        assert!(!source.exists());
+        assert_eq!(fs::read(&destination).unwrap(), b"hello");
+    }
 }

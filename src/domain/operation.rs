@@ -2,6 +2,36 @@ use std::path::{Path, PathBuf};
 
 use super::error::DomainError;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TransferKind {
+    Copy,
+    Move,
+}
+
+/// Maps each source to the same file name inside `dest_dir`. Sources without a file name are skipped.
+pub fn plan_transfer(
+    sources: &[PathBuf],
+    dest_dir: &Path,
+    kind: TransferKind,
+) -> Vec<FileOperation> {
+    sources
+        .iter()
+        .filter_map(|source| {
+            let destination = dest_dir.join(source.file_name()?);
+            Some(match kind {
+                TransferKind::Copy => FileOperation::Copy {
+                    source: source.clone(),
+                    destination,
+                },
+                TransferKind::Move => FileOperation::Move {
+                    source: source.clone(),
+                    destination,
+                },
+            })
+        })
+        .collect()
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FileOperation {
     Copy {
@@ -22,6 +52,22 @@ pub enum FileOperation {
 }
 
 impl FileOperation {
+    pub fn source(&self) -> Option<&Path> {
+        match self {
+            FileOperation::Copy { source, .. } | FileOperation::Move { source, .. } => Some(source),
+            FileOperation::Delete { .. } | FileOperation::Rename { .. } => None,
+        }
+    }
+
+    pub fn destination(&self) -> Option<&Path> {
+        match self {
+            FileOperation::Copy { destination, .. } | FileOperation::Move { destination, .. } => {
+                Some(destination)
+            }
+            FileOperation::Delete { .. } | FileOperation::Rename { .. } => None,
+        }
+    }
+
     pub fn validate(&self) -> Result<(), DomainError> {
         match self {
             FileOperation::Copy {
