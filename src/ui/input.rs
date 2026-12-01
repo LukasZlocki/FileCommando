@@ -1,0 +1,41 @@
+use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Action {
+    Quit,
+    Up,
+    Down,
+    PageUp,
+    PageDown,
+    Enter,
+    Parent,
+    SwitchPanel,
+    ToggleMark,
+    Refresh,
+    Rename,
+    Copy,
+    Move,
+    Delete,
+}
+
+pub fn map_key(key: KeyEvent) -> Option<Action> {
+    let action = match key.code {
+        KeyCode::Char('r') if key.modifiers.contains(KeyModifiers::CONTROL) => Action::Refresh,
+        KeyCode::Char('q') | KeyCode::F(10) => Action::Quit,
+        KeyCode::Up => Action::Up,
+        KeyCode::Down => Action::Down,
+        KeyCode::PageUp => Action::PageUp,
+        KeyCode::PageDown => Action::PageDown,
+        KeyCode::Left | KeyCode::Right => Action::SwitchPanel,
+        KeyCode::Enter => Action::Enter,
+        KeyCode::Backspace => Action::Parent,
+        KeyCode::Tab => Action::SwitchPanel,
+        KeyCode::Insert => Action::ToggleMark,
+        KeyCode::F(2) => Action::Rename,
+        KeyCode::F(5) => Action::Copy,
+        KeyCode::F(6) => Action::Move,
+        KeyCode::F(8) => Action::Delete,
+        _ => return None,
+    };
+    Some(action)
+}

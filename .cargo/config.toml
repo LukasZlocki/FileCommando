@@ -1,0 +1,48 @@
+[build]
+# Use all available CPU cores for parallel compilation
+# jobs = 0 is invalid; use the system default or specify a number
+
+[profile.release]
+# Level 3 optimization - most aggressive optimizations
+opt-level = 3
+
+# Enable Link-Time Optimization for better code generation
+# "fat" = interprocedural optimization across all codegen units
+lto = "fat"
+
+# Compile each dependency as a single code generation unit
+# This allows the compiler maximum opportunity for cross-unit optimizations
+# Trade-off: slower compilation for faster runtime
+codegen-units = 1
+
+# Strip debug symbols from the final binary for smaller size
+strip = true
+
+# Minimal panic info to reduce binary size
+panic = "abort"
+
+[profile.release-with-debug]
+# Optimized build that keeps debug symbols for profiling/debugging
+inherits = "release"
+strip = false
+debug = true
+
+[profile.release-size]
+# Profile optimized for minimal binary size
+opt-level = "z"           # Optimize for size
+lto = "fat"               # Full LTO
+codegen-units = 1         # Maximum optimization
+strip = true              # Strip debug symbols
+panic = "abort"           # Minimal panic info
+
+[target.x86_64-unknown-linux-gnu]
+rustflags = ["-C", "target-cpu=native"]
+
+[target.x86_64-apple-darwin]
+rustflags = ["-C", "target-cpu=native"]
+
+[target.aarch64-apple-darwin]
+rustflags = ["-C", "target-cpu=native"]
+
+[target.aarch64-unknown-linux-gnu]
+rustflags = ["-C", "target-cpu=native"]

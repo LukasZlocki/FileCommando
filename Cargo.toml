@@ -1,0 +1,32 @@
+[package]
+name = "file_commando"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.70"
+description = "High-performance terminal file manager compiled to native AOT binaries"
+repository = "https://github.com/yourusername/file_commando"
+license = "MIT OR Apache-2.0"
+keywords = ["cli", "file-manager", "tui", "terminal", "native"]
+categories = ["command-line-utilities"]
+
+# Compile to native AOT binaries for direct execution
+[[bin]]
+name = "file_commando"
+path = "src/main.rs"
+# Compile to native machine code (default for Rust)
+# No runtime required - runs directly on the OS
+
+[dependencies]
+crossterm = "0.29.0"
+ratatui = "0.30.2"
+serde = { version = "1.0.229", features = ["derive"] }
+thiserror = "2.0.21"
+toml = "1.2.3"
+
+[dev-dependencies]
+tempfile = "3.27.0"
+
+# Package configuration for binary distribution
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
