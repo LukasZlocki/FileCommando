@@ -44,34 +44,36 @@ impl Widget for PanelWidget<'_> {
             .border_style(border)
             .style(self.theme.panel);
 
-        let items: Vec<ListItem> = self
-            .panel
-            .entries
-            .iter()
-            .map(|entry| {
-                let mark = if self.panel.marked.contains(&entry.path) {
-                    "[✓] "
-                } else {
-                    "    "
-                };
-                let formatted = self.format_entry(&entry.name, entry.is_dir(), entry.kind);
-                let style = if entry.is_dir() {
-                    self.theme.directory
-                } else {
-                    self.theme.file
-                };
-                ListItem::new(Line::from(Span::styled(
-                    format!("{}{}", mark, formatted),
-                    style,
-                )))
-            })
-            .collect();
+        let mut items: Vec<ListItem> = Vec::with_capacity(self.panel.entries.len() + 1);
+        if self.panel.has_parent_row() {
+            items.push(ListItem::new(Line::from(Span::styled(
+                "    ...",
+                self.theme.directory,
+            ))));
+        }
+        items.extend(self.panel.entries.iter().map(|entry| {
+            let mark = if self.panel.marked.contains(&entry.path) {
+                "[✓] "
+            } else {
+                "    "
+            };
+            let formatted = self.format_entry(&entry.name, entry.is_dir(), entry.kind);
+            let style = if entry.is_dir() {
+                self.theme.directory
+            } else {
+                self.theme.file
+            };
+            ListItem::new(Line::from(Span::styled(
+                format!("{}{}", mark, formatted),
+                style,
+            )))
+        }));
 
         let list = List::new(items)
             .block(block)
             .style(self.theme.panel)
             .highlight_style(self.theme.selected);
-        let mut state = ListState::default().with_selected(Some(self.panel.selected));
+        let mut state = ListState::default().with_selected(Some(self.panel.selected()));
         StatefulWidget::render(list, area, buf, &mut state);
     }
 }

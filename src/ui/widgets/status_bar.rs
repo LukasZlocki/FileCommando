@@ -37,8 +37,8 @@ impl Widget for StatusBar<'_> {
     fn render(self, area: Rect, buf: &mut Buffer) {
         let left_count = self.left_panel.entries.len();
         let right_count = self.right_panel.entries.len();
-        let left_sel = self.left_panel.selected + 1;
-        let right_sel = self.right_panel.selected + 1;
+        let left_sel = self.left_panel.selected_position();
+        let right_sel = self.right_panel.selected_position();
 
         let active_indicator = match self.active_side {
             Side::Left => "LEFT",
@@ -57,7 +57,6 @@ impl Widget for StatusBar<'_> {
             )
         };
 
-        Paragraph::new(Line::from(Span::styled(status_text, self.theme.status)))
-            .render(area, buf);
+        Paragraph::new(Line::from(Span::styled(status_text, self.theme.status))).render(area, buf);
     }
 }
