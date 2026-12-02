@@ -1,224 +1,135 @@
 # FileCommando
 
-A high-performance terminal file manager built in Rust with a beautiful TUI interface.
+A terminal file manager written in Rust, with a Norton Commander style dual-pane interface built on [ratatui](https://ratatui.rs/).
+
+![FileCommando dual-pane interface](docs/screenshot.png)
 
 ## Features
 
-- Dual-pane file navigation
-- Real-time search
-- Batch file operations
-- Configuration via TOML
-- Cross-platform support
-- **Fully compiled to native AOT binaries** for direct execution without runtime dependencies
+- **Dual-pane navigation** - two independent panels, each with its own directory and selection
+- **Copy and move** - F5 / F6 copy or move marked items (or the item under the cursor) to the other panel, with a confirmation dialog and live progress
+- **Multi-select** - mark several entries with `Insert` and act on them together
+- **Background transfers** - copy and move run on a worker thread, so the UI stays responsive
+- **Configuration via TOML** - settings are read from a simple config file
+- **Single native binary** - built with `cargo build --release`, no runtime needed
 
-## Building and Compilation
+### Current limitations
+
+FileCommando is in early development. The following are visible in the UI but not implemented yet:
+
+- **Rename (F2)** and **Delete (F8)** show a "not wired up yet" message in the status bar
+- The `show_hidden` and `confirm_delete` settings are loaded but do not change behavior yet
+
+## Keyboard Controls
+
+| Key | Action |
+| --- | --- |
+| `↑` / `↓` | Move the selection |
+| `PageUp` / `PageDown` | Move the selection by one page |
+| `Enter` | Open the selected directory |
+| `Backspace` | Go to the parent directory |
+| `Tab` / `←` / `→` | Switch the active panel |
+| `Insert` | Mark or unmark the item under the cursor |
+| `F5` | Copy marked items (or the selected item) to the other panel |
+| `F6` | Move marked items (or the selected item) to the other panel |
+| `Ctrl+R` | Refresh the active panel |
+| `y` / `Enter` | Confirm a dialog |
+| `n` / `Esc` | Cancel a dialog |
+| `q` / `F10` | Quit |
+
+The bottom bar shows the most important keys. The status bar shows the active panel and the position of the selection in each panel.
+
+## Getting Started
 
 ### Prerequisites
 
-- Rust 1.70+ ([install from rustup.rs](https://rustup.rs/))
-- Standard build tools (gcc/clang on Linux, Xcode on macOS, MSVC on Windows)
+- Rust 1.70+ with Cargo ([install via rustup](https://rustup.rs/))
+- A C linker toolchain for your platform (gcc or clang on Linux, Xcode Command Line Tools on macOS, MSVC on Windows)
 
-### Quick Start
+### Run from source
 
 ```bash
-# Build and run directly
 cargo run --release
-
-# Or build a release binary
-cargo build --release
 ```
 
-The resulting binary will be located at `target/release/file_commando`.
+FileCommando opens both panels in the directory it was started from.
 
-### AOT Native Binary Compilation
-
-FileCommando is compiled to **Ahead-Of-Time (AOT) native machine code** that runs directly on your system without requiring a runtime or JVM. This provides:
-
-- **Zero cold-start overhead** - runs instantly
-- **Minimal memory footprint** - no garbage collector
-- **Maximum performance** - fully optimized native code
-- **Self-contained** - no external Rust runtime dependencies
-- **Cross-platform** - compile once per target platform
-
-#### Production Release Build
-
-For the most optimized native binary:
-
-```bash
-cargo build --release
-```
-
-This creates an optimized AOT native binary at `target/release/file_commando` with:
-- Full LLVM optimizations (`opt-level = 3`)
-- Link-time optimization (LTO)
-- Stripped debug symbols for minimal size
-- Native platform-specific optimizations
-
-#### Building with Maximum Optimization
-
-Create or modify `.cargo/config.toml` for even more aggressive optimizations:
-
-```toml
-[build]
-# Use all CPU cores for linking
-jobs = 0
-
-[profile.release]
-# Level 3 optimization (most aggressive)
-opt-level = 3
-# Enable Link-Time Optimization
-lto = "fat"
-# Enable Code Generation Units = 1 for maximum optimization
-codegen-units = 1
-# Strip all symbols for smallest binary
-strip = true
-# Optimize for speed
-prefer-dynamic = false
-```
-
-Build with this configuration:
-
-```bash
-cargo build --release
-```
-
-This results in a fully optimized native binary with minimal size and maximum performance.
-
-#### Size-Optimized Build
-
-If you prefer a smaller binary:
-
-```toml
-[profile.release]
-opt-level = "z"           # Optimize for size
-lto = "fat"               # Full LTO
-codegen-units = 1         # Maximum optimization
-strip = true              # Strip debug symbols
-```
-
-#### Cross-compilation
-
-Compile for other platforms:
-
-```bash
-# Linux x86_64 (most common)
-cargo build --release --target x86_64-unknown-linux-gnu
-
-# macOS (Intel)
-cargo build --release --target x86_64-apple-darwin
-
-# macOS (Apple Silicon)
-cargo build --release --target aarch64-apple-darwin
-
-# Windows
-cargo build --release --target x86_64-pc-windows-msvc
-
-# Linux ARM64
-cargo build --release --target aarch64-unknown-linux-gnu
-
-# Linux ARMv7
-cargo build --release --target armv7-unknown-linux-gnueabihf
-```
-
-First install the target toolchain:
-
-```bash
-rustup target add <target-name>
-```
-
-### Installation
-
-After building, you can install the binary to your system:
-
-```bash
-# Install to ~/.cargo/bin/ (must be in PATH)
-cargo install --path .
-
-# Or manually copy the binary
-cp target/release/file_commando /usr/local/bin/
-# or
-sudo cp target/release/file_commando /usr/local/bin/
-```
-
-## Runtime Requirements
-
-No runtime is required. The AOT-compiled binary runs directly on:
-
-- **Linux**: glibc 2.17+ or musl libc (depending on build)
-- **macOS**: 10.7+ (Intel) or 11.0+ (Apple Silicon)
-- **Windows**: Windows 7+
-
-## Development
-
-### Running with Debug Symbols
-
-For debugging or profiling:
-
-```bash
-cargo build --release  # Keeps debug info by default
-```
-
-### Running Tests
-
-```bash
-cargo test --release
-```
-
-### Benchmarking
+### Build a release binary
 
 ```bash
 cargo build --release
 ./target/release/file_commando
 ```
 
-## Performance Characteristics
+### Install
 
-As a natively compiled Rust application:
+```bash
+# Installs to ~/.cargo/bin (make sure it is in your PATH)
+cargo install --path .
+```
 
-- **Startup**: <10ms on modern hardware
-- **Memory**: Minimal footprint, no GC pauses
-- **Responsiveness**: Native performance, no VM overhead
-- **Portability**: Binary runs on target platform immediately after compilation
+Or copy the binary manually:
+
+```bash
+cp target/release/file_commando ~/.local/bin/
+```
+
+## Configuration
+
+FileCommando reads its settings from a TOML file at:
+
+- `$XDG_CONFIG_HOME/file_commando/config.toml`, if `XDG_CONFIG_HOME` is set
+- otherwise `~/.config/file_commando/config.toml`
+
+If the file does not exist, defaults are used. Example:
+
+```toml
+show_hidden = false
+confirm_delete = true
+```
+
+| Key | Default | Status |
+| --- | --- | --- |
+| `show_hidden` | `false` | Loaded, not applied yet |
+| `confirm_delete` | `true` | Loaded, not applied yet (delete is not implemented) |
+
+## Development
+
+### Project layout
+
+```
+src/
+├── main.rs              # Entry point: loads config, starts the TUI
+├── lib.rs
+├── domain/              # Core models: entries, panels, operations, settings, ports
+├── service/             # Use cases: navigation, transfers, jobs, search, config
+├── infrastructure/      # Adapters: filesystem access, TOML config file
+└── ui/                  # ratatui application, key mapping, widgets, theme
+tests/                   # Integration tests (dual panel, file service, infrastructure)
+```
+
+The code is organized in layers: the UI depends on services, services depend on domain ports, and infrastructure implements those ports.
+
+### Running tests
+
+```bash
+cargo test
+```
+
+### Documentation
+
+Additional build and setup notes live in the repository root: [BUILDING.md](BUILDING.md), [BUILD_QUICK_REFERENCE.md](BUILD_QUICK_REFERENCE.md), [AOT_NATIVE_SETUP.md](AOT_NATIVE_SETUP.md), [SETUP_GUIDE.md](SETUP_GUIDE.md), and the planning notes in [FILE_TRANSFER_PLAN.md](FILE_TRANSFER_PLAN.md).
 
 ## Troubleshooting
 
-### Binary won't run
-
-Ensure the binary has execute permissions:
+**Binary won't run** - make sure it is executable:
 
 ```bash
 chmod +x ./target/release/file_commando
 ```
 
-### "File not found" error when running
+**Command not found** - run it with the full path (`./target/release/file_commando`) or install it into a directory on your `PATH`.
 
-Use the absolute path or ensure the binary is in your PATH:
+## License
 
-```bash
-./target/release/file_commando
-# or
-file_commando  # if installed to /usr/local/bin
-```
-
-### Large binary size
-
-The debug build is significantly larger. Use `cargo build --release` for production.
-
-## Architecture
-
-FileCommando uses a layered architecture:
-
-```
-┌─────────────────────────────────────┐
-│          UI Layer (TUI)             │  Built with ratatui
-├─────────────────────────────────────┤
-│        Service Layer               │  Business logic
-├─────────────────────────────────────┤
-│        Domain Layer                │  Core models
-├─────────────────────────────────────┤
-│    Infrastructure Layer            │  File system, config
-└─────────────────────────────────────┘
-```
-
-All code is compiled to native machine code for maximum performance.
-
+Licensed under either of [MIT](https://opensource.org/licenses/MIT) or [Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0), at your option, as declared in `Cargo.toml`.
