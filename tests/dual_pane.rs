@@ -146,20 +146,20 @@ fn up_arrow_navigates_within_active_panel() {
     let settings = Settings::default();
     let mut app = App::new(nav, settings, PathBuf::from("/test")).unwrap();
 
-    // Start at first item
-    assert_eq!(app.left.selected, 0);
+    // Start on the `...` row
+    assert_eq!(app.left.selected(), 0);
 
     // Move down
     app.handle(file_commando::ui::input::Action::Down);
-    assert_eq!(app.left.selected, 1);
+    assert_eq!(app.left.selected(), 1);
 
     // Move down again
     app.handle(file_commando::ui::input::Action::Down);
-    assert_eq!(app.left.selected, 2);
+    assert_eq!(app.left.selected(), 2);
 
     // Move up
     app.handle(file_commando::ui::input::Action::Up);
-    assert_eq!(app.left.selected, 1);
+    assert_eq!(app.left.selected(), 1);
 }
 
 #[test]
@@ -180,14 +180,14 @@ fn pane_navigation_is_independent() {
     // Move selection in left pane
     app.handle(file_commando::ui::input::Action::Down);
     app.handle(file_commando::ui::input::Action::Down);
-    assert_eq!(app.left.selected, 2);
-    assert_eq!(app.right.selected, 0);
+    assert_eq!(app.left.selected(), 2);
+    assert_eq!(app.right.selected(), 0);
 
     // Switch to right pane and move
     app.handle(file_commando::ui::input::Action::SwitchPanel);
     app.handle(file_commando::ui::input::Action::Down);
-    assert_eq!(app.right.selected, 1);
-    assert_eq!(app.left.selected, 2); // Left pane unchanged
+    assert_eq!(app.right.selected(), 1);
+    assert_eq!(app.left.selected(), 2); // Left pane unchanged
 }
 
 #[test]
@@ -205,6 +205,7 @@ fn toggle_mark_marks_items_in_active_panel() {
     let mut app = App::new(nav, settings, PathBuf::from("/test")).unwrap();
 
     let first_path = app.left.entries[0].path.clone();
+    app.left.select_entry(0);
 
     // Mark item in left pane
     app.handle(file_commando::ui::input::Action::ToggleMark);
@@ -243,13 +244,13 @@ fn page_down_moves_selection_by_10() {
     let settings = Settings::default();
     let mut app = App::new(nav, settings, PathBuf::from("/test")).unwrap();
 
-    assert_eq!(app.left.selected, 0);
+    assert_eq!(app.left.selected(), 0);
 
     app.handle(file_commando::ui::input::Action::PageDown);
-    assert_eq!(app.left.selected, 10);
+    assert_eq!(app.left.selected(), 10);
 
     app.handle(file_commando::ui::input::Action::PageUp);
-    assert_eq!(app.left.selected, 0);
+    assert_eq!(app.left.selected(), 0);
 }
 
 #[test]
@@ -280,14 +281,19 @@ fn selected_entry_clamped_to_valid_range() {
     let settings = Settings::default();
     let mut app = App::new(nav, settings, PathBuf::from("/test")).unwrap();
 
-    assert_eq!(app.left.selected, 0);
+    assert_eq!(app.left.selected(), 0);
+
+    // Rows are the `...` row and the one file
+    app.handle(file_commando::ui::input::Action::Down);
+    assert_eq!(app.left.selected(), 1);
 
     // Try to move beyond bounds
     app.handle(file_commando::ui::input::Action::Down);
-    assert_eq!(app.left.selected, 0); // Clamped to valid range
+    assert_eq!(app.left.selected(), 1); // Clamped to valid range
 
     app.handle(file_commando::ui::input::Action::Up);
-    assert_eq!(app.left.selected, 0); // Can't go below 0
+    app.handle(file_commando::ui::input::Action::Up);
+    assert_eq!(app.left.selected(), 0); // Can't go below 0
 }
 
 fn transfer_app(ops: &MockFileSystem) -> App<MockFileSystem> {
@@ -314,7 +320,7 @@ fn transfer_app(ops: &MockFileSystem) -> App<MockFileSystem> {
         .iter()
         .position(|e| e.name == "dest")
         .unwrap();
-    app.right.selected = index;
+    app.right.select_entry(index);
     app.handle(Action::Enter);
     app.handle(Action::SwitchPanel);
     assert_eq!(app.right.current_dir, PathBuf::from("/test/dest"));
@@ -331,12 +337,13 @@ fn wait_for_transfer(app: &mut App<MockFileSystem>) {
 }
 
 fn select_left(app: &mut App<MockFileSystem>, name: &str) {
-    app.left.selected = app
+    let index = app
         .left
         .entries
         .iter()
         .position(|e| e.name == name)
         .unwrap();
+    app.left.select_entry(index);
 }
 
 #[test]
@@ -378,8 +385,9 @@ fn toggle_mark_advances_cursor_to_next_row() {
     let ops = MockFileSystem::default();
     let mut app = transfer_app(&ops);
 
+    select_left(&mut app, "dest");
     app.handle(Action::ToggleMark);
-    assert_eq!(app.left.selected, 1);
+    assert_eq!(app.left.selected(), 2);
     assert_eq!(app.left.marked.len(), 1);
 }
 
@@ -394,9 +402,9 @@ fn move_waits_for_confirmation_before_touching_fs() {
     assert!(!app.is_transferring());
 
     // Keys other than Enter/Y/Esc/N are ignored while the dialog is open.
-    let before = app.left.selected;
+    let before = app.left.selected();
     app.handle(Action::Up);
-    assert_eq!(app.left.selected, before);
+    assert_eq!(app.left.selected(), before);
     assert!(ops.recorded().is_empty());
 }
 
@@ -428,7 +436,63 @@ fn cancelling_move_runs_nothing_and_closes_dialog() {
     assert!(ops.recorded().is_empty());
 
     // Dialog is closed, so navigation works again.
-    let before = app.left.selected;
+    let before = app.left.selected();
     app.handle(Action::Up);
-    assert_eq!(app.left.selected, before - 1);
+    assert_eq!(app.left.selected(), before - 1);
+}
+
+#[test]
+fn enter_on_parent_row_goes_up_and_selects_folder_left() {
+    let fs = MockFileSystem::default()
+        .with_dir(
+            "/test",
+            vec![
+                MockFileSystem::dir("dest"),
+                MockFileSystem::file("file1.txt", 100),
+            ],
+        )
+        .with_dir("/test/dest", vec![MockFileSystem::file("inside.txt", 10)]);
+
+    let nav = NavigationService::new(fs);
+    let mut app = App::new(nav, Settings::default(), PathBuf::from("/test/dest")).unwrap();
+
+    assert!(app.left.on_parent_row());
+    app.handle(Action::Enter);
+
+    assert_eq!(app.left.current_dir, PathBuf::from("/test"));
+    assert_eq!(app.left.selected(), 1);
+    assert_eq!(
+        app.left.selected_entry().map(|e| e.name.as_str()),
+        Some("dest")
+    );
+}
+
+#[test]
+fn root_directory_has_no_parent_row() {
+    let fs = MockFileSystem::default().with_dir("/", vec![MockFileSystem::file("file1.txt", 100)]);
+
+    let nav = NavigationService::new(fs);
+    let app = App::new(nav, Settings::default(), PathBuf::from("/")).unwrap();
+
+    assert!(!app.left.has_parent_row());
+    assert_eq!(app.left.selected(), 0);
+    assert_eq!(
+        app.left.selected_entry().map(|e| e.name.as_str()),
+        Some("file1.txt")
+    );
+}
+
+#[test]
+fn parent_row_cannot_be_marked_or_copied() {
+    let ops = MockFileSystem::default();
+    let mut app = transfer_app(&ops);
+
+    assert!(app.left.on_parent_row());
+    app.handle(Action::ToggleMark);
+    assert!(app.left.marked.is_empty());
+
+    app.left.select_first();
+    app.handle(Action::Copy);
+    wait_for_transfer(&mut app);
+    assert!(ops.recorded().is_empty());
 }

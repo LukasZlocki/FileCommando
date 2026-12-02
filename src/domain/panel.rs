@@ -1,6 +1,6 @@
 use std::cmp::Ordering;
 use std::collections::BTreeSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use super::entry::FileEntry;
 
@@ -15,7 +15,7 @@ pub enum SortOrder {
 pub struct Panel {
     pub current_dir: PathBuf,
     pub entries: Vec<FileEntry>,
-    pub selected: usize,
+    selected: usize,
     pub marked: BTreeSet<PathBuf>,
     pub sort: SortOrder,
 }
@@ -35,7 +35,7 @@ impl Panel {
         self.marked
             .retain(|path| entries.iter().any(|entry| &entry.path == path));
         self.entries = entries;
-        self.selected = self.selected.min(self.entries.len().saturating_sub(1));
+        self.selected = self.selected.min(self.last_row());
     }
 
     pub fn set_sort(&mut self, sort: SortOrder) {
@@ -44,13 +44,66 @@ impl Panel {
         self.set_entries(entries);
     }
 
+    /// Whether the list starts with a `...` row that goes up one folder.
+    /// The root directory has no parent, so it has no such row.
+    pub fn has_parent_row(&self) -> bool {
+        self.current_dir.parent().is_some()
+    }
+
+    /// Index of the selected row in the list as displayed, including the `...` row.
+    pub fn selected(&self) -> usize {
+        self.selected
+    }
+
+    pub fn on_parent_row(&self) -> bool {
+        self.has_parent_row() && self.selected == 0
+    }
+
+    /// The selected file or folder. `None` on the `...` row.
     pub fn selected_entry(&self) -> Option<&FileEntry> {
-        self.entries.get(self.selected)
+        self.selected
+            .checked_sub(self.row_offset())
+            .and_then(|index| self.entries.get(index))
+    }
+
+    /// 1-based position of the selected entry, or 0 on the `...` row.
+    pub fn selected_position(&self) -> usize {
+        self.selected
+            .checked_sub(self.row_offset())
+            .map_or(0, |index| index + 1)
+    }
+
+    /// Selects the entry at `index` in `entries`, ignoring the `...` row.
+    pub fn select_entry(&mut self, index: usize) {
+        self.selected = (index + self.row_offset()).min(self.last_row());
+    }
+
+    /// Selects the entry with the given path, or the first entry if it is not listed.
+    pub fn select_path(&mut self, path: &Path) {
+        let index = self
+            .entries
+            .iter()
+            .position(|entry| entry.path == path)
+            .unwrap_or(0);
+        self.select_entry(index);
+    }
+
+    /// Selects the first row, which is the `...` row when there is one.
+    pub fn select_first(&mut self) {
+        self.selected = 0;
     }
 
     pub fn move_selection(&mut self, delta: isize) {
-        let last = self.entries.len().saturating_sub(1) as isize;
+        let last = self.last_row() as isize;
         self.selected = (self.selected as isize + delta).clamp(0, last) as usize;
+    }
+
+    fn row_offset(&self) -> usize {
+        usize::from(self.has_parent_row())
+    }
+
+    fn last_row(&self) -> usize {
+        (self.entries.len() + self.row_offset()).saturating_sub(1)
     }
 
     pub fn page_up(&mut self) {

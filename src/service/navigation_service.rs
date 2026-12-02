@@ -26,8 +26,8 @@ impl<F: FileSystem> NavigationService<F> {
     pub fn change_dir(&self, panel: &mut Panel, dir: PathBuf) -> Result<(), DomainError> {
         let entries = self.fs.list_dir(&dir)?;
         panel.current_dir = dir;
-        panel.selected = 0;
         panel.set_entries(entries);
+        panel.select_first();
         Ok(())
     }
 
@@ -37,8 +37,11 @@ impl<F: FileSystem> NavigationService<F> {
         Ok(())
     }
 
-    /// Returns `true` when the selected entry was a directory and the panel moved into it.
+    /// Returns `true` when the panel moved: into the selected folder, or up when on the `...` row.
     pub fn enter_selected(&self, panel: &mut Panel) -> Result<bool, DomainError> {
+        if panel.on_parent_row() {
+            return self.go_parent(panel);
+        }
         let Some(entry) = panel.selected_entry() else {
             return Ok(false);
         };
@@ -57,11 +60,7 @@ impl<F: FileSystem> NavigationService<F> {
         };
         let previous = panel.current_dir.clone();
         self.change_dir(panel, parent)?;
-        panel.selected = panel
-            .entries
-            .iter()
-            .position(|entry| entry.path == previous)
-            .unwrap_or(0);
+        panel.select_path(&previous);
         Ok(true)
     }
 }
