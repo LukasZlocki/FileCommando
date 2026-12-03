@@ -155,6 +155,7 @@ TBD - Will be managed through `Cargo.toml`
 - Write tests for new features
 - Use `cargo fmt` for code formatting
 - Run `cargo clippy` for linting
+- When a feature is finished, revise `README.md` and add the new feature: list it under **Features**, document its behavior in a section if it needs one, and add any new keys to the **Keyboard Controls** table. Remove or update any **Current limitations** entry the feature resolves
 
 ## License
 
