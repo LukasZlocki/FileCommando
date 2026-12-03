@@ -8,6 +8,7 @@ A terminal file manager written in Rust, with a Norton Commander style dual-pane
 
 - **Dual-pane navigation** - two independent panels, each with its own directory and selection
 - **Copy and move** - F5 / F6 copy or move marked items (or the item under the cursor) to the other panel, with a confirmation dialog and live progress
+- **Delete** - F8 deletes marked items (or the item under the cursor), recursively for folders, after a confirmation dialog. The dialog can be turned off with `confirm_delete = false`
 - **Multi-select** - mark several entries with `Insert` and act on them together
 - **Background transfers** - copy and move run on a worker thread, so the UI stays responsive
 - **Configuration via TOML** - settings are read from a simple config file
@@ -17,8 +18,8 @@ A terminal file manager written in Rust, with a Norton Commander style dual-pane
 
 FileCommando is in early development. The following are visible in the UI but not implemented yet:
 
-- **Rename (F2)** and **Delete (F8)** show a "not wired up yet" message in the status bar
-- The `show_hidden` and `confirm_delete` settings are loaded but do not change behavior yet
+- **Rename (F2)** shows a "not wired up yet" message in the status bar
+- The `show_hidden` setting is loaded but does not change behavior yet
 
 ## Keyboard Controls
 
@@ -33,6 +34,7 @@ FileCommando is in early development. The following are visible in the UI but no
 | `F5` | Copy marked items (or the selected item) to the other panel |
 | `F6` | Move marked items (or the selected item) to the other panel |
 | `F7` | Create a new folder in the active panel (type a name, `Enter` to create, `Esc` to cancel) |
+| `F8` | Delete marked items (or the selected item), after a confirmation dialog unless `confirm_delete = false` |
 | `Ctrl+R` | Refresh the active panel |
 | `y` / `Enter` | Confirm a dialog |
 | `n` / `Esc` | Cancel a dialog |
@@ -92,7 +94,7 @@ confirm_delete = true
 | Key | Default | Status |
 | --- | --- | --- |
 | `show_hidden` | `false` | Loaded, not applied yet |
-| `confirm_delete` | `true` | Loaded, not applied yet (delete is not implemented) |
+| `confirm_delete` | `true` | Applied: when `true`, F8 asks for confirmation before deleting |
 
 ## Development
 

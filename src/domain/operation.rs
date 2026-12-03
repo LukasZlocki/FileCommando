@@ -6,29 +6,41 @@ use super::error::DomainError;
 pub enum TransferKind {
     Copy,
     Move,
+    Delete,
 }
 
 /// Maps each source to the same file name inside `dest_dir`. Sources without a file name are skipped.
+/// `Delete` ignores `dest_dir` and plans one removal per source.
 pub fn plan_transfer(
     sources: &[PathBuf],
     dest_dir: &Path,
     kind: TransferKind,
 ) -> Vec<FileOperation> {
-    sources
-        .iter()
-        .filter_map(|source| {
-            let destination = dest_dir.join(source.file_name()?);
-            Some(match kind {
-                TransferKind::Copy => FileOperation::Copy {
-                    source: source.clone(),
-                    destination,
-                },
-                TransferKind::Move => FileOperation::Move {
-                    source: source.clone(),
-                    destination,
-                },
+    match kind {
+        TransferKind::Delete => plan_delete(sources),
+        TransferKind::Copy | TransferKind::Move => sources
+            .iter()
+            .filter_map(|source| {
+                let destination = dest_dir.join(source.file_name()?);
+                Some(match kind {
+                    TransferKind::Move => FileOperation::Move {
+                        source: source.clone(),
+                        destination,
+                    },
+                    _ => FileOperation::Copy {
+                        source: source.clone(),
+                        destination,
+                    },
+                })
             })
-        })
+            .collect(),
+    }
+}
+
+pub fn plan_delete(paths: &[PathBuf]) -> Vec<FileOperation> {
+    paths
+        .iter()
+        .map(|path| FileOperation::Delete { path: path.clone() })
         .collect()
 }
 
@@ -62,6 +74,14 @@ impl FileOperation {
             FileOperation::Delete { .. }
             | FileOperation::Rename { .. }
             | FileOperation::CreateDir { .. } => None,
+        }
+    }
+
+    /// The item an operation works on: the source for copy and move, the target for delete.
+    pub fn path(&self) -> Option<&Path> {
+        match self {
+            FileOperation::Delete { path } => Some(path),
+            _ => self.source(),
         }
     }
 

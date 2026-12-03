@@ -157,8 +157,12 @@ impl<F: FileSystem + Clone + Send + 'static> App<F> {
                 let panel = active_panel(self.active, &mut self.left, &mut self.right);
                 self.navigation.reload(panel)
             }
-            Action::Rename | Action::Delete => {
+            Action::Rename => {
                 self.status = format!("{action:?} is not wired up yet");
+                Ok(())
+            }
+            Action::Delete => {
+                self.request_transfer(TransferKind::Delete);
                 Ok(())
             }
             Action::Copy => {
@@ -313,9 +317,21 @@ impl<F: FileSystem + Clone + Send + 'static> App<F> {
         }
         match kind {
             TransferKind::Copy => self.spawn_transfer(kind, source_side, operations),
+            TransferKind::Delete if !self.settings.confirm_delete => {
+                self.spawn_transfer(kind, source_side, operations)
+            }
             TransferKind::Move => {
                 let replaced = self.transfers.count_existing(&operations);
                 let message = move_prompt(operations.len(), replaced, &destination);
+                self.pending = Some(PendingTransfer {
+                    kind,
+                    source_side,
+                    operations,
+                    message,
+                });
+            }
+            TransferKind::Delete => {
+                let message = delete_prompt(operations.len());
                 self.pending = Some(PendingTransfer {
                     kind,
                     source_side,
@@ -359,8 +375,8 @@ impl<F: FileSystem + Clone + Send + 'static> App<F> {
             Side::Right => &mut self.right,
         };
         for (index, operation) in active.operations.iter().enumerate() {
-            if let (false, Some(source)) = (failed.contains(&index), operation.source()) {
-                source_panel.marked.remove(source);
+            if let (false, Some(path)) = (failed.contains(&index), operation.path()) {
+                source_panel.marked.remove(path);
             }
         }
 
@@ -490,6 +506,7 @@ fn progressing_label(kind: TransferKind) -> &'static str {
     match kind {
         TransferKind::Copy => "Copying",
         TransferKind::Move => "Moving",
+        TransferKind::Delete => "Deleting",
     }
 }
 
@@ -497,6 +514,7 @@ fn past_label(kind: TransferKind) -> &'static str {
     match kind {
         TransferKind::Copy => "Copied",
         TransferKind::Move => "Moved",
+        TransferKind::Delete => "Deleted",
     }
 }
 
@@ -515,4 +533,9 @@ fn move_prompt(count: usize, replaced: usize, destination: &std::path::Path) -> 
     }
     message.push_str("\nEnter/Y: confirm   Esc/N: cancel");
     message
+}
+
+fn delete_prompt(count: usize) -> String {
+    let noun = if count == 1 { "item" } else { "items" };
+    format!("Delete selected {noun}?\nEnter/Y: confirm   Esc/N: cancel")
 }
