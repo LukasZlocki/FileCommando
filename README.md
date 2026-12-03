@@ -10,7 +10,7 @@ A terminal file manager written in Rust, with a Norton Commander style dual-pane
 - **Copy and move** - F5 / F6 copy or move marked items (or the item under the cursor) to the other panel, with a confirmation dialog and live progress
 - **Delete** - F8 deletes marked items (or the item under the cursor), recursively for folders, after a confirmation dialog. The dialog can be turned off with `confirm_delete = false`
 - **Multi-select** - mark several entries with `Insert` and act on them together
-- **Text preview** - press `Enter` on a `.md`, `.markdown` or `.txt` file to read it in the other panel, see [Text preview](#text-preview)
+- **Text preview** - press `Enter` on a `.md`, `.markdown` or `.txt` file to read it in the other panel, with Markdown syntax highlighting, see [Text preview](#text-preview)
 - **Background transfers** - copy and move run on a worker thread, so the UI stays responsive
 - **Configuration via TOML** - settings are read from a simple config file
 - **Single native binary** - built with `cargo build --release`, no runtime needed
@@ -34,6 +34,15 @@ Pressing `Enter` on a `.md`, `.markdown` or `.txt` file (extensions are matched 
 - Files larger than 1 MiB show only their first 1 MiB, with a `(truncated)` marker in the title
 - Files containing NUL bytes are treated as binary and are not previewed; the status bar reports "is not a text file"
 - Tabs are shown as four spaces, and CRLF line endings are handled
+
+### Markdown highlighting
+
+In `.md` and `.markdown` files the preview colours Markdown syntax. Text size cannot change in a terminal, so headings are shown with colour and weight only; `.txt` files are not styled.
+
+- Headings: `#` blue bold, `##` light blue bold, `###` light blue. Levels 4 to 6 are plain text
+- Fenced code blocks (```` ``` ```` or `~~~`) are yellow, so `# comment` lines inside them are not headings
+- Front matter (a `---` block at the top of the file), block quotes, list markers, task boxes (`- [ ]`), horizontal rules and table rows are coloured
+- Inline bold, italic, strikethrough, `code`, links and images are styled; escape a marker with `\` to show it literally
 
 ## Keyboard Controls
 
