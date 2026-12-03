@@ -5,16 +5,20 @@ use std::thread;
 use std::time::Duration;
 
 use ratatui::crossterm::event::{self, Event, KeyEventKind};
+use ratatui::layout::Rect;
 use ratatui::{DefaultTerminal, Frame};
 
+use crate::domain::entry::FileKind;
 use crate::domain::error::DomainError;
 use crate::domain::operation::{FileOperation, TransferKind};
 use crate::domain::panel::Panel;
 use crate::domain::ports::FileSystem;
 use crate::domain::settings::Settings;
+use crate::domain::viewer::Viewer;
 use crate::service::file_service::FileService;
 use crate::service::job_service::{JobProgress, JobReport};
 use crate::service::navigation_service::NavigationService;
+use crate::service::preview_service::PreviewService;
 use crate::service::transfer_service::TransferService;
 use crate::ui::input::{self, Action, PromptKey};
 use crate::ui::layout;
@@ -23,6 +27,7 @@ use crate::ui::widgets::dialog::ConfirmDialog;
 use crate::ui::widgets::menu::MenuBar;
 use crate::ui::widgets::panel::PanelWidget;
 use crate::ui::widgets::status_bar::StatusBar;
+use crate::ui::widgets::viewer::ViewerWidget;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Side {
@@ -62,6 +67,12 @@ struct NewFolderPrompt {
     error: Option<String>,
 }
 
+/// A text preview shown in the pane on `side`, which is the pane not holding the file list.
+struct ViewerPane {
+    side: Side,
+    viewer: Viewer,
+}
+
 enum TransferEvent {
     Progress(JobProgress),
     Finished(JobReport),
@@ -70,6 +81,7 @@ enum TransferEvent {
 pub struct App<F: FileSystem> {
     navigation: NavigationService<F>,
     transfers: TransferService<F>,
+    previews: PreviewService<F>,
     pub settings: Settings,
     pub left: Panel,
     pub right: Panel,
@@ -79,6 +91,9 @@ pub struct App<F: FileSystem> {
     pending: Option<PendingTransfer>,
     transfer: Option<ActiveTransfer>,
     new_folder: Option<NewFolderPrompt>,
+    viewer: Option<ViewerPane>,
+    /// Rows a PageUp/PageDown moves by in the viewer, updated from the terminal size each frame.
+    page_rows: usize,
     theme: Theme,
 }
 
@@ -91,9 +106,11 @@ impl<F: FileSystem + Clone + Send + 'static> App<F> {
         let left = navigation.open(start_dir.clone())?;
         let right = navigation.open(start_dir)?;
         let transfers = TransferService::new(navigation.filesystem().clone());
+        let previews = PreviewService::new(navigation.filesystem().clone());
         Ok(Self {
             navigation,
             transfers,
+            previews,
             settings,
             left,
             right,
@@ -103,6 +120,8 @@ impl<F: FileSystem + Clone + Send + 'static> App<F> {
             pending: None,
             transfer: None,
             new_folder: None,
+            viewer: None,
+            page_rows: 10,
             theme: Theme::default(),
         })
     }
@@ -112,6 +131,21 @@ impl<F: FileSystem + Clone + Send + 'static> App<F> {
             return;
         }
         if self.pending.is_some() && !matches!(action, Action::Confirm | Action::Cancel) {
+            return;
+        }
+        if self.viewer_focused()
+            && matches!(
+                action,
+                Action::ToggleMark
+                    | Action::Enter
+                    | Action::Parent
+                    | Action::Refresh
+                    | Action::Copy
+                    | Action::Move
+                    | Action::Delete
+                    | Action::NewFolder
+            )
+        {
             return;
         }
         let result = match action {
@@ -124,19 +158,41 @@ impl<F: FileSystem + Clone + Send + 'static> App<F> {
                 Ok(())
             }
             Action::Up => {
-                active_panel(self.active, &mut self.left, &mut self.right).move_selection(-1);
+                if self.viewer_focused() {
+                    self.scroll_viewer(-1);
+                } else {
+                    active_panel(self.active, &mut self.left, &mut self.right).move_selection(-1);
+                }
                 Ok(())
             }
             Action::Down => {
-                active_panel(self.active, &mut self.left, &mut self.right).move_selection(1);
+                if self.viewer_focused() {
+                    self.scroll_viewer(1);
+                } else {
+                    active_panel(self.active, &mut self.left, &mut self.right).move_selection(1);
+                }
                 Ok(())
             }
             Action::PageUp => {
-                active_panel(self.active, &mut self.left, &mut self.right).page_up();
+                if self.viewer_focused() {
+                    self.scroll_viewer(-(self.page_rows as isize));
+                } else {
+                    active_panel(self.active, &mut self.left, &mut self.right).page_up();
+                }
                 Ok(())
             }
             Action::PageDown => {
-                active_panel(self.active, &mut self.left, &mut self.right).page_down();
+                if self.viewer_focused() {
+                    self.scroll_viewer(self.page_rows as isize);
+                } else {
+                    active_panel(self.active, &mut self.left, &mut self.right).page_down();
+                }
+                Ok(())
+            }
+            Action::CloseViewer => {
+                if let Some(pane) = self.viewer.take() {
+                    self.active = pane.side.other();
+                }
                 Ok(())
             }
             Action::ToggleMark => {
@@ -145,10 +201,7 @@ impl<F: FileSystem + Clone + Send + 'static> App<F> {
                 panel.move_selection(1);
                 Ok(())
             }
-            Action::Enter => {
-                let panel = active_panel(self.active, &mut self.left, &mut self.right);
-                self.navigation.enter_selected(panel).map(|_| ())
-            }
+            Action::Enter => self.enter_selected(),
             Action::Parent => {
                 let panel = active_panel(self.active, &mut self.left, &mut self.right);
                 self.navigation.go_parent(panel).map(|_| ())
@@ -193,6 +246,42 @@ impl<F: FileSystem + Clone + Send + 'static> App<F> {
         if let Err(error) = result {
             self.status = error.to_string();
         }
+    }
+
+    /// The open text preview and the pane it is shown in.
+    pub fn viewer(&self) -> Option<(Side, &Viewer)> {
+        self.viewer.as_ref().map(|pane| (pane.side, &pane.viewer))
+    }
+
+    fn viewer_focused(&self) -> bool {
+        self.viewer
+            .as_ref()
+            .is_some_and(|pane| pane.side == self.active)
+    }
+
+    fn scroll_viewer(&mut self, delta: isize) {
+        if let Some(pane) = self.viewer.as_mut() {
+            pane.viewer.scroll_by(delta);
+        }
+    }
+
+    /// Opens a text file in the other pane, or enters the selected folder.
+    fn enter_selected(&mut self) -> Result<(), DomainError> {
+        let text_file = self
+            .panel(self.active)
+            .selected_entry()
+            .filter(|entry| entry.kind == FileKind::File && Viewer::is_text_file(&entry.name))
+            .map(|entry| entry.path.clone());
+        if let Some(path) = text_file {
+            let viewer = self.previews.open(&path)?;
+            self.viewer = Some(ViewerPane {
+                side: self.active.other(),
+                viewer,
+            });
+            return Ok(());
+        }
+        let panel = active_panel(self.active, &mut self.left, &mut self.right);
+        self.navigation.enter_selected(panel).map(|_| ())
     }
 
     pub fn is_transferring(&self) -> bool {
@@ -421,14 +510,26 @@ impl<F: FileSystem + Clone + Send + 'static> App<F> {
 
     pub fn draw(&self, frame: &mut Frame) {
         let areas = layout::split(frame.area());
-        frame.render_widget(
-            PanelWidget::new(&self.left, self.active == Side::Left, &self.theme),
-            areas.left,
-        );
-        frame.render_widget(
-            PanelWidget::new(&self.right, self.active == Side::Right, &self.theme),
-            areas.right,
-        );
+        match &self.viewer {
+            Some(pane) if pane.side == Side::Left => frame.render_widget(
+                ViewerWidget::new(&pane.viewer, self.viewer_focused(), &self.theme),
+                areas.left,
+            ),
+            _ => frame.render_widget(
+                PanelWidget::new(&self.left, self.active == Side::Left, &self.theme),
+                areas.left,
+            ),
+        }
+        match &self.viewer {
+            Some(pane) if pane.side == Side::Right => frame.render_widget(
+                ViewerWidget::new(&pane.viewer, self.viewer_focused(), &self.theme),
+                areas.right,
+            ),
+            _ => frame.render_widget(
+                PanelWidget::new(&self.right, self.active == Side::Right, &self.theme),
+                areas.right,
+            ),
+        }
         frame.render_widget(
             StatusBar::new(
                 &self.status,
@@ -463,6 +564,9 @@ impl<F: FileSystem + Clone + Send + 'static> App<F> {
 
     pub fn run(&mut self, terminal: &mut DefaultTerminal) -> io::Result<()> {
         while self.running {
+            let size = terminal.size()?;
+            let pane = layout::split(Rect::new(0, 0, size.width, size.height)).left;
+            self.page_rows = pane.height.saturating_sub(2).max(1) as usize;
             terminal.draw(|frame| self.draw(frame))?;
             self.poll_transfer();
             let timeout = if self.is_transferring() {

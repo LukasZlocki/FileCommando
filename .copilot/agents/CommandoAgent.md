@@ -84,6 +84,7 @@ FileCommando/
 │   ├── domain/              # Pure business logic, no I/O, no UI
 │   │   ├── mod.rs
 │   │   ├── entry.rs         # FileEntry, FileKind, Permissions
+│   ├── viewer.rs        # Text preview: lines, scroll position, text-file detection
 │   │   ├── panel.rs         # Panel state: current dir, selection, sort order
 │   │   ├── operation.rs     # Copy/Move/Delete/Rename as values + validation rules
 │   │   ├── error.rs         # DomainError
@@ -92,6 +93,7 @@ FileCommando/
 │   │   ├── mod.rs
 │   │   ├── file_service.rs      # copy / move / delete / rename workflows
 │   │   ├── navigation_service.rs
+│   │   ├── preview_service.rs   # loads a text file for the preview pane
 │   │   ├── transfer_service.rs  # copy / move batches run off the UI thread
 │   │   ├── search_service.rs    # search and filter
 │   │   ├── config_service.rs    # load/save settings
@@ -105,7 +107,7 @@ FileCommando/
 │       ├── app.rs           # Event loop and UI state
 │       ├── input.rs         # Key bindings -> UI actions
 │       ├── layout.rs        # Dual-pane layout
-│       ├── widgets/         # panel.rs, menu.rs, dialog.rs, status_bar.rs
+│       ├── widgets/         # panel.rs, viewer.rs, menu.rs, dialog.rs, status_bar.rs
 │       └── theme.rs         # Norton-style colors
 ├── Cargo.lock               # Dependency lock file
 └── tests/                   # Integration tests (services with fake ports)

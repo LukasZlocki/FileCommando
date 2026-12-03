@@ -27,9 +27,11 @@ FileCommando is in early development. The following are visible in the UI but no
 | --- | --- |
 | `↑` / `↓` | Move the selection |
 | `PageUp` / `PageDown` | Move the selection by one page |
-| `Enter` | Open the selected directory |
+| `Enter` | Open the selected directory, or preview a `.md` / `.markdown` / `.txt` file in the other panel |
 | `Backspace` | Go to the parent directory |
-| `Tab` / `←` / `→` | Switch the active panel |
+| `Tab` / `←` / `→` | Switch the active panel (into the preview, when one is open) |
+| `↑` / `↓` / `PageUp` / `PageDown` (preview focused) | Scroll the preview |
+| `Esc` | Close the preview |
 | `Insert` | Mark or unmark the item under the cursor |
 | `F5` | Copy marked items (or the selected item) to the other panel |
 | `F6` | Move marked items (or the selected item) to the other panel |

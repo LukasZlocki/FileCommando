@@ -17,6 +17,7 @@ pub enum Action {
     Move,
     Delete,
     NewFolder,
+    CloseViewer,
     Confirm,
     Cancel,
 }
@@ -69,6 +70,7 @@ pub fn map_key(key: KeyEvent) -> Option<Action> {
         KeyCode::F(6) => Action::Move,
         KeyCode::F(8) => Action::Delete,
         KeyCode::F(7) => Action::NewFolder,
+        KeyCode::Esc => Action::CloseViewer,
         _ => return None,
     };
     Some(action)
