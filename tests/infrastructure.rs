@@ -74,3 +74,18 @@ fn missing_config_file_loads_defaults() {
 
     assert_eq!(store.load().unwrap(), Settings::default());
 }
+
+#[test]
+fn read_head_caps_the_bytes_and_reports_truncation() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("long.txt");
+    fs::write(&file, b"0123456789").unwrap();
+
+    let head = StdFileSystem.read_head(&file, 4).unwrap();
+    assert_eq!(head.bytes, b"0123");
+    assert!(head.truncated);
+
+    let head = StdFileSystem.read_head(&file, 10).unwrap();
+    assert_eq!(head.bytes.len(), 10);
+    assert!(!head.truncated);
+}

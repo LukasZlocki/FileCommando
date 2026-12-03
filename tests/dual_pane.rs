@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use file_commando::domain::entry::{FileEntry, FileKind, Permissions};
 use file_commando::domain::error::DomainError;
-use file_commando::domain::ports::FileSystem;
+use file_commando::domain::ports::{FileHead, FileSystem};
 use file_commando::domain::settings::Settings;
 use file_commando::service::navigation_service::NavigationService;
 use file_commando::ui::app::{App, Side};
@@ -17,6 +17,7 @@ use std::path::Path;
 #[derive(Default, Clone)]
 struct MockFileSystem {
     directories: Arc<Mutex<std::collections::HashMap<String, Vec<FileEntry>>>>,
+    files: Arc<Mutex<std::collections::HashMap<String, Vec<u8>>>>,
     ops: Arc<Mutex<Vec<String>>>,
 }
 
@@ -26,6 +27,14 @@ impl MockFileSystem {
             .lock()
             .unwrap()
             .insert(path.to_string(), entries);
+        self
+    }
+
+    fn with_file_content(self, path: &str, content: &[u8]) -> Self {
+        self.files
+            .lock()
+            .unwrap()
+            .insert(path.to_string(), content.to_vec());
         self
     }
 
@@ -62,6 +71,18 @@ impl FileSystem for MockFileSystem {
             .get(path.to_str().unwrap_or("/test"))
             .cloned()
             .ok_or_else(|| DomainError::Storage("Directory not found".into()))
+    }
+
+    fn read_head(&self, path: &Path, max_bytes: u64) -> Result<FileHead, DomainError> {
+        let files = self.files.lock().unwrap();
+        let content = files
+            .get(path.to_str().unwrap_or("/test"))
+            .ok_or_else(|| DomainError::NotFound(path.to_path_buf()))?;
+        let limit = max_bytes as usize;
+        Ok(FileHead {
+            bytes: content[..content.len().min(limit)].to_vec(),
+            truncated: content.len() > limit,
+        })
     }
 
     fn copy(&self, source: &Path, destination: &Path) -> Result<(), DomainError> {
@@ -672,4 +693,97 @@ fn existing_name_keeps_prompt_open_for_correction() {
 
     assert!(app.is_creating_folder());
     assert!(ops.recorded().is_empty());
+}
+
+fn preview_app() -> App<MockFileSystem> {
+    let text: String = (1..=30).map(|n| format!("line {n}\n")).collect();
+    let fs = MockFileSystem::default()
+        .with_dir(
+            "/test",
+            vec![
+                MockFileSystem::file("notes.md", 0),
+                MockFileSystem::file("data.bin", 0),
+                MockFileSystem::file("broken.txt", 0),
+            ],
+        )
+        .with_file_content("/test/notes.md", text.as_bytes())
+        .with_file_content("/test/broken.txt", b"abc\0def");
+    let mut app = App::new(
+        NavigationService::new(fs),
+        Settings::default(),
+        PathBuf::from("/test"),
+    )
+    .unwrap();
+    app.handle(Action::Down);
+    app
+}
+
+fn select_named(app: &mut App<MockFileSystem>, name: &str) {
+    let index = app
+        .left
+        .entries
+        .iter()
+        .position(|e| e.name == name)
+        .unwrap();
+    app.left.select_entry(index);
+}
+
+#[test]
+fn enter_on_text_file_previews_it_in_the_other_pane() {
+    let mut app = preview_app();
+    select_named(&mut app, "notes.md");
+    app.handle(Action::Enter);
+
+    let (side, viewer) = app.viewer().unwrap();
+    assert_eq!(side, Side::Right);
+    assert_eq!(viewer.lines.len(), 30);
+    assert_eq!(app.active, Side::Left);
+    assert_eq!(app.right.current_dir, PathBuf::from("/test"));
+}
+
+#[test]
+fn tab_focus_scrolls_preview_instead_of_panel_selection() {
+    let mut app = preview_app();
+    select_named(&mut app, "notes.md");
+    app.handle(Action::Enter);
+    let selected = app.left.selected();
+
+    app.handle(Action::SwitchPanel);
+    app.handle(Action::Down);
+    app.handle(Action::PageDown);
+    assert_eq!(app.viewer().unwrap().1.top, 11);
+    assert_eq!(app.left.selected(), selected);
+
+    app.handle(Action::PageUp);
+    app.handle(Action::Up);
+    assert_eq!(app.viewer().unwrap().1.top, 0);
+}
+
+#[test]
+fn escape_closes_preview_and_returns_focus_to_file_pane() {
+    let mut app = preview_app();
+    select_named(&mut app, "notes.md");
+    app.handle(Action::Enter);
+    app.handle(Action::SwitchPanel);
+
+    app.handle(Action::CloseViewer);
+    assert!(app.viewer().is_none());
+    assert_eq!(app.active, Side::Left);
+}
+
+#[test]
+fn enter_on_non_text_file_does_not_open_preview() {
+    let mut app = preview_app();
+    select_named(&mut app, "data.bin");
+    app.handle(Action::Enter);
+    assert!(app.viewer().is_none());
+}
+
+#[test]
+fn enter_on_binary_text_file_reports_error_and_opens_nothing() {
+    let mut app = preview_app();
+    select_named(&mut app, "broken.txt");
+    app.handle(Action::Enter);
+    assert!(app.viewer().is_none());
+    assert!(app.status.contains("not a text file"), "{}", app.status);
 }

@@ -5,7 +5,7 @@ use std::rc::Rc;
 use file_commando::domain::entry::FileEntry;
 use file_commando::domain::error::DomainError;
 use file_commando::domain::operation::FileOperation;
-use file_commando::domain::ports::FileSystem;
+use file_commando::domain::ports::{FileHead, FileSystem};
 use file_commando::service::file_service::FileService;
 
 type Moves = Rc<RefCell<Vec<(PathBuf, PathBuf)>>>;
@@ -21,6 +21,10 @@ struct RecordingFs {
 impl FileSystem for RecordingFs {
     fn list_dir(&self, _path: &Path) -> Result<Vec<FileEntry>, DomainError> {
         Ok(Vec::new())
+    }
+
+    fn read_head(&self, _path: &Path, _max_bytes: u64) -> Result<FileHead, DomainError> {
+        Ok(FileHead::default())
     }
 
     fn copy(&self, _source: &Path, _destination: &Path) -> Result<(), DomainError> {

@@ -10,6 +10,7 @@ A terminal file manager written in Rust, with a Norton Commander style dual-pane
 - **Copy and move** - F5 / F6 copy or move marked items (or the item under the cursor) to the other panel, with a confirmation dialog and live progress
 - **Delete** - F8 deletes marked items (or the item under the cursor), recursively for folders, after a confirmation dialog. The dialog can be turned off with `confirm_delete = false`
 - **Multi-select** - mark several entries with `Insert` and act on them together
+- **Text preview** - press `Enter` on a `.md`, `.markdown` or `.txt` file to read it in the other panel, see [Text preview](#text-preview)
 - **Background transfers** - copy and move run on a worker thread, so the UI stays responsive
 - **Configuration via TOML** - settings are read from a simple config file
 - **Single native binary** - built with `cargo build --release`, no runtime needed
@@ -21,15 +22,30 @@ FileCommando is in early development. The following are visible in the UI but no
 - **Rename (F2)** shows a "not wired up yet" message in the status bar
 - The `show_hidden` setting is loaded but does not change behavior yet
 
+## Text preview
+
+Pressing `Enter` on a `.md`, `.markdown` or `.txt` file (extensions are matched case-insensitively) opens it in the inactive panel. The file list in the other panel is hidden while the preview is open.
+
+- The active panel does not change, so you can keep browsing and press `Enter` on another text file to replace the preview
+- Press `Tab`, `←` or `→` to move focus into the preview, then scroll with `↑` / `↓` (one line) or `PageUp` / `PageDown` (one page)
+- Press `Tab`, `←` or `→` again to return to the file list
+- Press `Esc` to close the preview and return focus to the file pane
+- Long lines wrap to the width of the panel
+- Files larger than 1 MiB show only their first 1 MiB, with a `(truncated)` marker in the title
+- Files containing NUL bytes are treated as binary and are not previewed; the status bar reports "is not a text file"
+- Tabs are shown as four spaces, and CRLF line endings are handled
+
 ## Keyboard Controls
 
 | Key | Action |
 | --- | --- |
 | `↑` / `↓` | Move the selection |
 | `PageUp` / `PageDown` | Move the selection by one page |
-| `Enter` | Open the selected directory |
+| `Enter` | Open the selected directory, or preview a `.md` / `.markdown` / `.txt` file in the other panel |
 | `Backspace` | Go to the parent directory |
-| `Tab` / `←` / `→` | Switch the active panel |
+| `Tab` / `←` / `→` | Switch the active panel (into the preview, when one is open) |
+| `↑` / `↓` / `PageUp` / `PageDown` (preview focused) | Scroll the preview |
+| `Esc` | Close the preview |
 | `Insert` | Mark or unmark the item under the cursor |
 | `F5` | Copy marked items (or the selected item) to the other panel |
 | `F6` | Move marked items (or the selected item) to the other panel |

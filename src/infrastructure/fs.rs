@@ -1,9 +1,10 @@
 use std::fs;
+use std::io::Read;
 use std::path::Path;
 
 use crate::domain::entry::{FileEntry, FileKind, Permissions};
 use crate::domain::error::DomainError;
-use crate::domain::ports::FileSystem;
+use crate::domain::ports::{FileHead, FileSystem};
 
 #[derive(Debug, Default, Clone, Copy)]
 pub struct StdFileSystem;
@@ -42,6 +43,17 @@ impl FileSystem for StdFileSystem {
             });
         }
         Ok(entries)
+    }
+
+    fn read_head(&self, path: &Path, max_bytes: u64) -> Result<FileHead, DomainError> {
+        let file = fs::File::open(path).map_err(|e| map_io(e, path))?;
+        let mut bytes = Vec::new();
+        file.take(max_bytes + 1)
+            .read_to_end(&mut bytes)
+            .map_err(|e| map_io(e, path))?;
+        let truncated = bytes.len() as u64 > max_bytes;
+        bytes.truncate(max_bytes as usize);
+        Ok(FileHead { bytes, truncated })
     }
 
     fn copy(&self, source: &Path, destination: &Path) -> Result<(), DomainError> {
