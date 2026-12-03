@@ -1,3 +1,8 @@
+---
+name: CommandoAgent
+description: Project agent for FileCommando, a Norton Commander-style dual-pane file manager written in Rust. Use for architecture, layering rules, features, and workflow questions about this project.
+---
+
 # CommandoAgent
 
 ## Project Overview
@@ -84,7 +89,7 @@ FileCommando/
 │   ├── domain/              # Pure business logic, no I/O, no UI
 │   │   ├── mod.rs
 │   │   ├── entry.rs         # FileEntry, FileKind, Permissions
-│   ├── viewer.rs        # Text preview: lines, scroll position, text-file detection
+│   │   ├── viewer.rs        # Text preview: lines, scroll position, text-file detection
 │   │   ├── panel.rs         # Panel state: current dir, selection, sort order
 │   │   ├── operation.rs     # Copy/Move/Delete/Rename as values + validation rules
 │   │   ├── error.rs         # DomainError
