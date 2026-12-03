@@ -1,9 +1,22 @@
 use std::fs;
 
+use file_commando::domain::error::DomainError;
 use file_commando::domain::ports::{ConfigStore, FileSystem};
 use file_commando::domain::settings::Settings;
 use file_commando::infrastructure::config_file::TomlConfigStore;
 use file_commando::infrastructure::fs::StdFileSystem;
+
+#[test]
+fn create_dir_makes_folder_and_rejects_existing_name() {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path().join("docs");
+
+    StdFileSystem.create_dir(&folder).unwrap();
+    assert!(folder.is_dir());
+
+    let error = StdFileSystem.create_dir(&folder).unwrap_err();
+    assert!(matches!(error, DomainError::AlreadyExists(_)));
+}
 
 #[test]
 fn copy_creates_destination_visible_in_listing() {

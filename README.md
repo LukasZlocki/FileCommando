@@ -32,6 +32,7 @@ FileCommando is in early development. The following are visible in the UI but no
 | `Insert` | Mark or unmark the item under the cursor |
 | `F5` | Copy marked items (or the selected item) to the other panel |
 | `F6` | Move marked items (or the selected item) to the other panel |
+| `F7` | Create a new folder in the active panel (type a name, `Enter` to create, `Esc` to cancel) |
 | `Ctrl+R` | Refresh the active panel |
 | `y` / `Enter` | Confirm a dialog |
 | `n` / `Esc` | Cancel a dialog |

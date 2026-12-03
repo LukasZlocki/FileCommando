@@ -9,19 +9,23 @@ use file_commando::domain::ports::FileSystem;
 use file_commando::domain::settings::Settings;
 use file_commando::service::navigation_service::NavigationService;
 use file_commando::ui::app::{App, Side};
-use file_commando::ui::input::Action;
+use file_commando::ui::input::{self, Action, PromptKey};
+use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use std::path::Path;
 
 #[derive(Default, Clone)]
 struct MockFileSystem {
-    directories: std::collections::HashMap<String, Vec<FileEntry>>,
+    directories: Arc<Mutex<std::collections::HashMap<String, Vec<FileEntry>>>>,
     ops: Arc<Mutex<Vec<String>>>,
 }
 
 impl MockFileSystem {
-    fn with_dir(mut self, path: &str, entries: Vec<FileEntry>) -> Self {
-        self.directories.insert(path.to_string(), entries);
+    fn with_dir(self, path: &str, entries: Vec<FileEntry>) -> Self {
+        self.directories
+            .lock()
+            .unwrap()
+            .insert(path.to_string(), entries);
         self
     }
 
@@ -53,6 +57,8 @@ impl MockFileSystem {
 impl FileSystem for MockFileSystem {
     fn list_dir(&self, path: &Path) -> Result<Vec<FileEntry>, DomainError> {
         self.directories
+            .lock()
+            .unwrap()
             .get(path.to_str().unwrap_or("/test"))
             .cloned()
             .ok_or_else(|| DomainError::Storage("Directory not found".into()))
@@ -60,6 +66,27 @@ impl FileSystem for MockFileSystem {
 
     fn copy(&self, source: &Path, destination: &Path) -> Result<(), DomainError> {
         self.record("copy", source, destination);
+        Ok(())
+    }
+
+    fn create_dir(&self, path: &Path) -> Result<(), DomainError> {
+        let parent = path.parent().and_then(Path::to_str).unwrap_or("/test");
+        let mut directories = self.directories.lock().unwrap();
+        let entries = directories.entry(parent.to_string()).or_default();
+        if entries.iter().any(|entry| entry.path == path) {
+            return Err(DomainError::AlreadyExists(path.to_path_buf()));
+        }
+        entries.push(FileEntry {
+            name: path.file_name().unwrap().to_string_lossy().into_owned(),
+            path: path.to_path_buf(),
+            kind: FileKind::Directory,
+            size: 0,
+            permissions: Permissions::default(),
+        });
+        self.ops
+            .lock()
+            .unwrap()
+            .push(format!("mkdir {}", path.display()));
         Ok(())
     }
 
@@ -494,5 +521,79 @@ fn parent_row_cannot_be_marked_or_copied() {
     app.left.select_first();
     app.handle(Action::Copy);
     wait_for_transfer(&mut app);
+    assert!(ops.recorded().is_empty());
+}
+
+fn type_text(app: &mut App<MockFileSystem>, text: &str) {
+    for c in text.chars() {
+        app.handle_prompt(PromptKey::Char(c));
+    }
+}
+
+#[test]
+fn f7_opens_new_folder_prompt() {
+    assert_eq!(
+        input::map_key(KeyEvent::new(KeyCode::F(7), KeyModifiers::NONE)),
+        Some(Action::NewFolder)
+    );
+}
+
+#[test]
+fn new_folder_is_trimmed_created_in_active_pane_and_selected() {
+    let ops = MockFileSystem::default();
+    let mut app = transfer_app(&ops);
+
+    app.handle(Action::NewFolder);
+    type_text(&mut app, "  docs  ");
+    app.handle_prompt(PromptKey::Submit);
+
+    assert_eq!(ops.recorded(), vec!["mkdir /test/docs".to_string()]);
+    assert!(!app.is_creating_folder());
+    assert_eq!(app.status, "Created folder docs");
+    assert_eq!(app.left.selected_entry().unwrap().name, "docs");
+    assert_eq!(app.right.current_dir, PathBuf::from("/test/dest"));
+}
+
+#[test]
+fn typed_characters_are_text_not_commands() {
+    let ops = MockFileSystem::default();
+    let mut app = transfer_app(&ops);
+
+    app.handle(Action::NewFolder);
+    type_text(&mut app, "q");
+    app.handle(Action::Quit);
+
+    assert!(app.running);
+    assert!(app.is_creating_folder());
+    assert!(matches!(
+        input::map_prompt_key(KeyEvent::new(KeyCode::Char('q'), KeyModifiers::NONE)),
+        Some(PromptKey::Char('q'))
+    ));
+}
+
+#[test]
+fn escape_cancels_new_folder_without_creating() {
+    let ops = MockFileSystem::default();
+    let mut app = transfer_app(&ops);
+
+    app.handle(Action::NewFolder);
+    type_text(&mut app, "docs");
+    app.handle_prompt(PromptKey::Cancel);
+
+    assert!(!app.is_creating_folder());
+    assert_eq!(app.status, "New folder cancelled");
+    assert!(ops.recorded().is_empty());
+}
+
+#[test]
+fn existing_name_keeps_prompt_open_for_correction() {
+    let ops = MockFileSystem::default();
+    let mut app = transfer_app(&ops);
+
+    app.handle(Action::NewFolder);
+    type_text(&mut app, "dest");
+    app.handle_prompt(PromptKey::Submit);
+
+    assert!(app.is_creating_folder());
     assert!(ops.recorded().is_empty());
 }

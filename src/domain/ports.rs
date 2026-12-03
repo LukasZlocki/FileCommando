@@ -9,6 +9,7 @@ pub trait FileSystem {
     fn exists(&self, path: &Path) -> bool;
     fn copy(&self, source: &Path, destination: &Path) -> Result<(), DomainError>;
     fn move_path(&self, source: &Path, destination: &Path) -> Result<(), DomainError>;
+    fn create_dir(&self, path: &Path) -> Result<(), DomainError>;
     fn delete(&self, path: &Path) -> Result<(), DomainError>;
 }
 

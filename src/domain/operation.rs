@@ -49,13 +49,19 @@ pub enum FileOperation {
         path: PathBuf,
         new_name: String,
     },
+    CreateDir {
+        parent: PathBuf,
+        name: String,
+    },
 }
 
 impl FileOperation {
     pub fn source(&self) -> Option<&Path> {
         match self {
             FileOperation::Copy { source, .. } | FileOperation::Move { source, .. } => Some(source),
-            FileOperation::Delete { .. } | FileOperation::Rename { .. } => None,
+            FileOperation::Delete { .. }
+            | FileOperation::Rename { .. }
+            | FileOperation::CreateDir { .. } => None,
         }
     }
 
@@ -64,7 +70,9 @@ impl FileOperation {
             FileOperation::Copy { destination, .. } | FileOperation::Move { destination, .. } => {
                 Some(destination)
             }
-            FileOperation::Delete { .. } | FileOperation::Rename { .. } => None,
+            FileOperation::Delete { .. }
+            | FileOperation::Rename { .. }
+            | FileOperation::CreateDir { .. } => None,
         }
     }
 
@@ -95,6 +103,7 @@ impl FileOperation {
                 ensure_not_root(path)?;
                 validate_file_name(new_name)
             }
+            FileOperation::CreateDir { name, .. } => validate_file_name(name),
         }
     }
 }
