@@ -408,6 +408,82 @@ fn copy_without_marks_transfers_item_under_cursor() {
 }
 
 #[test]
+fn delete_with_marks_waits_for_confirmation_then_deletes_marked_items() {
+    let ops = MockFileSystem::default();
+    let mut app = transfer_app(&ops);
+
+    select_left(&mut app, "folder1");
+    app.handle(Action::ToggleMark);
+    select_left(&mut app, "file1.txt");
+    app.handle(Action::ToggleMark);
+    app.handle(Action::Delete);
+    assert!(!app.is_transferring());
+    assert!(ops.recorded().is_empty());
+
+    app.handle(Action::Confirm);
+    wait_for_transfer(&mut app);
+
+    let recorded = ops.recorded();
+    assert_eq!(recorded.len(), 2);
+    assert!(recorded.contains(&"delete /test/folder1".to_string()));
+    assert!(recorded.contains(&"delete /test/file1.txt".to_string()));
+    assert!(app.left.marked.is_empty());
+    assert_eq!(app.status, "Deleted 2 items");
+}
+
+#[test]
+fn delete_without_marks_targets_item_under_cursor() {
+    let ops = MockFileSystem::default();
+    let mut app = transfer_app(&ops);
+
+    select_left(&mut app, "file1.txt");
+    app.handle(Action::Delete);
+    app.handle(Action::Confirm);
+    wait_for_transfer(&mut app);
+
+    assert_eq!(ops.recorded(), vec!["delete /test/file1.txt".to_string()]);
+}
+
+#[test]
+fn delete_cancel_deletes_nothing() {
+    let ops = MockFileSystem::default();
+    let mut app = transfer_app(&ops);
+
+    select_left(&mut app, "file1.txt");
+    app.handle(Action::Delete);
+    app.handle(Action::Cancel);
+
+    assert!(ops.recorded().is_empty());
+    assert!(!app.is_transferring());
+    assert_eq!(app.status, "Delete cancelled");
+}
+
+#[test]
+fn delete_on_parent_row_does_nothing() {
+    let ops = MockFileSystem::default();
+    let mut app = transfer_app(&ops);
+
+    app.left.move_selection(-1000);
+    app.handle(Action::Delete);
+
+    assert!(ops.recorded().is_empty());
+    assert_eq!(app.status, "Nothing to delete");
+}
+
+#[test]
+fn delete_skips_confirmation_when_setting_is_off() {
+    let ops = MockFileSystem::default();
+    let mut app = transfer_app(&ops);
+    app.settings.confirm_delete = false;
+
+    select_left(&mut app, "file1.txt");
+    app.handle(Action::Delete);
+    wait_for_transfer(&mut app);
+
+    assert_eq!(ops.recorded(), vec!["delete /test/file1.txt".to_string()]);
+}
+
+#[test]
 fn toggle_mark_advances_cursor_to_next_row() {
     let ops = MockFileSystem::default();
     let mut app = transfer_app(&ops);

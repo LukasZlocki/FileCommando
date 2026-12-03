@@ -19,6 +19,35 @@ fn create_dir_makes_folder_and_rejects_existing_name() {
 }
 
 #[test]
+fn delete_removes_folder_with_contents() {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path().join("docs");
+    fs::create_dir_all(folder.join("nested")).unwrap();
+    fs::write(folder.join("nested").join("a.txt"), b"hello").unwrap();
+
+    StdFileSystem.delete(&folder).unwrap();
+
+    assert!(!folder.exists());
+    assert!(dir.path().exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn delete_removes_symlink_but_not_its_target() {
+    let dir = tempfile::tempdir().unwrap();
+    let target = dir.path().join("target");
+    let link = dir.path().join("link");
+    fs::create_dir(&target).unwrap();
+    fs::write(target.join("keep.txt"), b"keep").unwrap();
+    std::os::unix::fs::symlink(&target, &link).unwrap();
+
+    StdFileSystem.delete(&link).unwrap();
+
+    assert!(fs::symlink_metadata(&link).is_err());
+    assert!(target.join("keep.txt").exists());
+}
+
+#[test]
 fn copy_creates_destination_visible_in_listing() {
     let dir = tempfile::tempdir().unwrap();
     let source = dir.path().join("a.txt");
