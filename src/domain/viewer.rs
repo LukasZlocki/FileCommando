@@ -1,6 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use super::error::DomainError;
+use super::markdown::{classify_lines, LineKind};
 use super::ports::FileHead;
 
 /// Text of a file being previewed, with the scroll position in logical lines.
@@ -8,6 +9,8 @@ use super::ports::FileHead;
 pub struct Viewer {
     pub path: PathBuf,
     pub lines: Vec<String>,
+    /// One entry per line for Markdown files; empty for plain text.
+    pub kinds: Vec<LineKind>,
     pub top: usize,
     pub truncated: bool,
 }
@@ -15,11 +18,12 @@ pub struct Viewer {
 impl Viewer {
     /// Extensions that open in the preview pane, compared case-insensitively.
     pub fn is_text_file(name: &str) -> bool {
-        name.rsplit_once('.').is_some_and(|(_, ext)| {
-            ["md", "markdown", "txt"]
-                .iter()
-                .any(|known| ext.eq_ignore_ascii_case(known))
-        })
+        Self::is_markdown_file(name) || extension_is(name, "txt")
+    }
+
+    /// Markdown extensions, compared case-insensitively.
+    pub fn is_markdown_file(name: &str) -> bool {
+        extension_is(name, "md") || extension_is(name, "markdown")
     }
 
     /// Builds a viewer from raw bytes. Files containing NUL bytes are rejected as binary.
@@ -31,13 +35,23 @@ impl Viewer {
             )));
         }
         let text = String::from_utf8_lossy(&head.bytes);
-        let lines = text
+        let lines: Vec<String> = text
             .lines()
             .map(|line| line.replace('\t', "    "))
             .collect();
+        let is_markdown = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(Self::is_markdown_file);
+        let kinds = if is_markdown {
+            classify_lines(&lines)
+        } else {
+            Vec::new()
+        };
         Ok(Self {
             path: path.to_path_buf(),
             lines,
+            kinds,
             top: 0,
             truncated: head.truncated,
         })
@@ -48,4 +62,9 @@ impl Viewer {
         let last = self.lines.len().saturating_sub(1) as isize;
         self.top = (self.top as isize + delta).clamp(0, last) as usize;
     }
+}
+
+fn extension_is(name: &str, expected: &str) -> bool {
+    name.rsplit_once('.')
+        .is_some_and(|(_, ext)| ext.eq_ignore_ascii_case(expected))
 }
