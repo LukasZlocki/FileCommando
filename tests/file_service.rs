@@ -14,6 +14,7 @@ type Moves = Rc<RefCell<Vec<(PathBuf, PathBuf)>>>;
 struct RecordingFs {
     moves: Moves,
     deletes: Rc<RefCell<Vec<PathBuf>>>,
+    creates: Rc<RefCell<Vec<PathBuf>>>,
     destination_exists: bool,
 }
 
@@ -30,6 +31,11 @@ impl FileSystem for RecordingFs {
         self.moves
             .borrow_mut()
             .push((source.to_path_buf(), destination.to_path_buf()));
+        Ok(())
+    }
+
+    fn create_dir(&self, path: &Path) -> Result<(), DomainError> {
+        self.creates.borrow_mut().push(path.to_path_buf());
         Ok(())
     }
 
@@ -104,4 +110,37 @@ fn rename_with_path_separator_is_rejected_without_touching_fs() {
 
     assert!(matches!(error, DomainError::InvalidName(_)));
     assert!(moves.borrow().is_empty());
+}
+
+#[test]
+fn create_dir_makes_folder_named_inside_parent() {
+    let fs = RecordingFs::default();
+    let creates = Rc::clone(&fs.creates);
+    let service = FileService::new(fs);
+
+    service
+        .execute(&FileOperation::CreateDir {
+            parent: "/work".into(),
+            name: "docs".into(),
+        })
+        .unwrap();
+
+    assert_eq!(*creates.borrow(), vec![PathBuf::from("/work/docs")]);
+}
+
+#[test]
+fn create_dir_with_path_separator_is_rejected_without_touching_fs() {
+    let fs = RecordingFs::default();
+    let creates = Rc::clone(&fs.creates);
+    let service = FileService::new(fs);
+
+    let error = service
+        .execute(&FileOperation::CreateDir {
+            parent: "/work".into(),
+            name: "a/b".into(),
+        })
+        .unwrap_err();
+
+    assert!(matches!(error, DomainError::InvalidName(_)));
+    assert!(creates.borrow().is_empty());
 }

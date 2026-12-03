@@ -10,6 +10,7 @@ pub const FUNCTION_KEYS: &[(&str, &str)] = &[
     ("F2", "Rename"),
     ("F5", "Copy"),
     ("F6", "Move"),
+    ("F7", "New folder"),
     ("F8", "Delete"),
     ("F10", "Quit"),
 ];

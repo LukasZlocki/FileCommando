@@ -16,8 +16,30 @@ pub enum Action {
     Copy,
     Move,
     Delete,
+    NewFolder,
     Confirm,
     Cancel,
+}
+
+/// Keys handled while the new-folder prompt is open. Printable characters are text, not commands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PromptKey {
+    Char(char),
+    Backspace,
+    Submit,
+    Cancel,
+}
+
+pub fn map_prompt_key(key: KeyEvent) -> Option<PromptKey> {
+    match key.code {
+        KeyCode::Enter => Some(PromptKey::Submit),
+        KeyCode::Esc => Some(PromptKey::Cancel),
+        KeyCode::Backspace => Some(PromptKey::Backspace),
+        KeyCode::Char(c) if !key.modifiers.contains(KeyModifiers::CONTROL) => {
+            Some(PromptKey::Char(c))
+        }
+        _ => None,
+    }
 }
 
 /// Keys handled while a confirmation dialog is open. Every other key is ignored.
@@ -46,6 +68,7 @@ pub fn map_key(key: KeyEvent) -> Option<Action> {
         KeyCode::F(5) => Action::Copy,
         KeyCode::F(6) => Action::Move,
         KeyCode::F(8) => Action::Delete,
+        KeyCode::F(7) => Action::NewFolder,
         _ => return None,
     };
     Some(action)

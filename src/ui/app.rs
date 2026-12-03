@@ -12,10 +12,11 @@ use crate::domain::operation::{FileOperation, TransferKind};
 use crate::domain::panel::Panel;
 use crate::domain::ports::FileSystem;
 use crate::domain::settings::Settings;
+use crate::service::file_service::FileService;
 use crate::service::job_service::{JobProgress, JobReport};
 use crate::service::navigation_service::NavigationService;
 use crate::service::transfer_service::TransferService;
-use crate::ui::input::{self, Action};
+use crate::ui::input::{self, Action, PromptKey};
 use crate::ui::layout;
 use crate::ui::theme::Theme;
 use crate::ui::widgets::dialog::ConfirmDialog;
@@ -54,6 +55,13 @@ struct ActiveTransfer {
     events: Receiver<TransferEvent>,
 }
 
+/// The F7 prompt asking for a new folder name in `parent`.
+struct NewFolderPrompt {
+    parent: PathBuf,
+    name: String,
+    error: Option<String>,
+}
+
 enum TransferEvent {
     Progress(JobProgress),
     Finished(JobReport),
@@ -70,6 +78,7 @@ pub struct App<F: FileSystem> {
     pub running: bool,
     pending: Option<PendingTransfer>,
     transfer: Option<ActiveTransfer>,
+    new_folder: Option<NewFolderPrompt>,
     theme: Theme,
 }
 
@@ -93,11 +102,15 @@ impl<F: FileSystem + Clone + Send + 'static> App<F> {
             running: true,
             pending: None,
             transfer: None,
+            new_folder: None,
             theme: Theme::default(),
         })
     }
 
     pub fn handle(&mut self, action: Action) {
+        if self.new_folder.is_some() {
+            return;
+        }
         if self.pending.is_some() && !matches!(action, Action::Confirm | Action::Cancel) {
             return;
         }
@@ -156,6 +169,10 @@ impl<F: FileSystem + Clone + Send + 'static> App<F> {
                 self.request_transfer(TransferKind::Move);
                 Ok(())
             }
+            Action::NewFolder => {
+                self.open_new_folder_prompt();
+                Ok(())
+            }
             Action::Confirm => {
                 if let Some(pending) = self.pending.take() {
                     self.spawn_transfer(pending.kind, pending.source_side, pending.operations);
@@ -176,6 +193,75 @@ impl<F: FileSystem + Clone + Send + 'static> App<F> {
 
     pub fn is_transferring(&self) -> bool {
         self.transfer.is_some()
+    }
+
+    pub fn is_creating_folder(&self) -> bool {
+        self.new_folder.is_some()
+    }
+
+    fn open_new_folder_prompt(&mut self) {
+        if self.transfer.is_some() {
+            self.status = "A transfer is already running".into();
+            return;
+        }
+        self.new_folder = Some(NewFolderPrompt {
+            parent: self.panel(self.active).current_dir.clone(),
+            name: String::new(),
+            error: None,
+        });
+    }
+
+    /// Routes a key pressed while the new-folder prompt is open.
+    pub fn handle_prompt(&mut self, key: PromptKey) {
+        match key {
+            PromptKey::Submit => self.submit_new_folder(),
+            PromptKey::Cancel => {
+                self.new_folder = None;
+                self.status = "New folder cancelled".into();
+            }
+            PromptKey::Char(c) => {
+                if let Some(prompt) = self.new_folder.as_mut() {
+                    prompt.name.push(c);
+                    prompt.error = None;
+                }
+            }
+            PromptKey::Backspace => {
+                if let Some(prompt) = self.new_folder.as_mut() {
+                    prompt.name.pop();
+                    prompt.error = None;
+                }
+            }
+        }
+    }
+
+    /// Creates the folder and selects it. On failure the prompt stays open with the error shown.
+    fn submit_new_folder(&mut self) {
+        let Some(prompt) = self.new_folder.as_ref() else {
+            return;
+        };
+        let name = prompt.name.trim().to_string();
+        let parent = prompt.parent.clone();
+        let operation = FileOperation::CreateDir {
+            parent: parent.clone(),
+            name: name.clone(),
+        };
+        let files = FileService::new(self.navigation.filesystem().clone());
+        if let Err(error) = files.execute(&operation) {
+            if let Some(prompt) = self.new_folder.as_mut() {
+                prompt.error = Some(error.to_string());
+            }
+            return;
+        }
+        self.new_folder = None;
+        let reloaded = self
+            .navigation
+            .reload(&mut self.left)
+            .and_then(|_| self.navigation.reload(&mut self.right));
+        active_panel(self.active, &mut self.left, &mut self.right).select_path(&parent.join(&name));
+        self.status = match reloaded {
+            Ok(()) => format!("Created folder {name}"),
+            Err(error) => format!("Created folder {name}; reload failed: {error}"),
+        };
     }
 
     /// Applies progress and completion messages from the worker thread. Call regularly from the event loop.
@@ -345,6 +431,18 @@ impl<F: FileSystem + Clone + Send + 'static> App<F> {
                 frame.area(),
             );
         }
+        if let Some(prompt) = &self.new_folder {
+            let mut message = format!("Enter new folder name\n{}_", prompt.name);
+            if let Some(error) = &prompt.error {
+                message.push('\n');
+                message.push_str(error);
+            }
+            message.push_str("\nEnter: create   Esc: cancel");
+            frame.render_widget(
+                ConfirmDialog::new("New folder", &message, &self.theme),
+                frame.area(),
+            );
+        }
     }
 
     pub fn run(&mut self, terminal: &mut DefaultTerminal) -> io::Result<()> {
@@ -359,13 +457,19 @@ impl<F: FileSystem + Clone + Send + 'static> App<F> {
             if event::poll(timeout)? {
                 if let Event::Key(key) = event::read()? {
                     if key.kind == KeyEventKind::Press {
-                        let action = if self.pending.is_some() {
-                            input::map_dialog_key(key)
+                        if self.new_folder.is_some() {
+                            if let Some(key) = input::map_prompt_key(key) {
+                                self.handle_prompt(key);
+                            }
                         } else {
-                            input::map_key(key)
-                        };
-                        if let Some(action) = action {
-                            self.handle(action);
+                            let action = if self.pending.is_some() {
+                                input::map_dialog_key(key)
+                            } else {
+                                input::map_key(key)
+                            };
+                            if let Some(action) = action {
+                                self.handle(action);
+                            }
                         }
                     }
                 }

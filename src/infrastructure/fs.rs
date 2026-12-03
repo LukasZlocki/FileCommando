@@ -58,6 +58,11 @@ impl FileSystem for StdFileSystem {
         rename_or_copy(source, destination, |from, to| fs::rename(from, to))
     }
 
+    fn create_dir(&self, path: &Path) -> Result<(), DomainError> {
+        ensure_absent(path)?;
+        fs::create_dir(path).map_err(|e| map_io(e, path))
+    }
+
     fn delete(&self, path: &Path) -> Result<(), DomainError> {
         remove_path(path)
     }

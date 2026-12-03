@@ -37,6 +37,7 @@ impl<F: FileSystem> FileService<F> {
                 })?;
                 self.fs.move_path(path, &parent.join(new_name))
             }
+            FileOperation::CreateDir { parent, name } => self.fs.create_dir(&parent.join(name)),
         }
     }
 
