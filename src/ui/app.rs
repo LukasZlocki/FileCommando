@@ -516,7 +516,12 @@ impl<F: FileSystem + Clone + Send + 'static> App<F> {
                 areas.left,
             ),
             _ => frame.render_widget(
-                PanelWidget::new(&self.left, self.active == Side::Left, &self.theme),
+                PanelWidget::new(
+                    &self.left,
+                    self.active == Side::Left,
+                    &self.theme,
+                    &self.settings,
+                ),
                 areas.left,
             ),
         }
@@ -526,7 +531,12 @@ impl<F: FileSystem + Clone + Send + 'static> App<F> {
                 areas.right,
             ),
             _ => frame.render_widget(
-                PanelWidget::new(&self.right, self.active == Side::Right, &self.theme),
+                PanelWidget::new(
+                    &self.right,
+                    self.active == Side::Right,
+                    &self.theme,
+                    &self.settings,
+                ),
                 areas.right,
             ),
         }

@@ -1,4 +1,5 @@
 use std::path::PathBuf;
+use std::time::SystemTime;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FileKind {
@@ -21,6 +22,7 @@ pub struct FileEntry {
     pub path: PathBuf,
     pub kind: FileKind,
     pub size: u64,
+    pub created: Option<SystemTime>,
     pub permissions: Permissions,
 }
 

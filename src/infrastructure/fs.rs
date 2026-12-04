@@ -27,6 +27,11 @@ impl FileSystem for StdFileSystem {
             } else {
                 FileKind::Other
             };
+            let created = match meta.created() {
+                Ok(created) => Some(created),
+                Err(error) if error.kind() == std::io::ErrorKind::Unsupported => None,
+                Err(error) => return Err(map_io(error, &entry_path)),
+            };
             entries.push(FileEntry {
                 name: item.file_name().to_string_lossy().into_owned(),
                 path: entry_path,
@@ -36,6 +41,7 @@ impl FileSystem for StdFileSystem {
                 } else {
                     0
                 },
+                created,
                 permissions: Permissions {
                     readonly: meta.permissions().readonly(),
                     mode: mode_of(&meta),

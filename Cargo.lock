@@ -360,7 +360,9 @@ dependencies = [
  "serde",
  "tempfile",
  "thiserror 2.0.21",
+ "time",
  "toml",
+ "unicode-truncate",
 ]
 
 [[package]]
