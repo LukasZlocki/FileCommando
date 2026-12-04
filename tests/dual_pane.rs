@@ -48,6 +48,7 @@ impl MockFileSystem {
             path: PathBuf::from(format!("/test/{}", name)),
             kind: FileKind::Directory,
             size: 0,
+            created: None,
             permissions: Permissions::default(),
         }
     }
@@ -58,6 +59,7 @@ impl MockFileSystem {
             path: PathBuf::from(format!("/test/{}", name)),
             kind: FileKind::File,
             size,
+            created: None,
             permissions: Permissions::default(),
         }
     }
@@ -102,6 +104,7 @@ impl FileSystem for MockFileSystem {
             path: path.to_path_buf(),
             kind: FileKind::Directory,
             size: 0,
+            created: None,
             permissions: Permissions::default(),
         });
         self.ops
@@ -154,6 +157,33 @@ fn dual_pane_starts_with_left_pane_active() {
     let app = App::new(nav, settings, PathBuf::from("/test")).unwrap();
 
     assert_eq!(app.active, Side::Left);
+}
+
+#[test]
+fn configured_file_columns_apply_to_both_panels() {
+    use ratatui::{backend::TestBackend, Terminal};
+    use std::time::UNIX_EPOCH;
+
+    let mut entry = MockFileSystem::file("file.txt", 4_200);
+    entry.created = Some(UNIX_EPOCH);
+    let fs = MockFileSystem::default().with_dir("/test", vec![entry]);
+    let mut app = App::new(
+        NavigationService::new(fs),
+        Settings::default(),
+        PathBuf::from("/test"),
+    )
+    .unwrap();
+    let mut terminal = Terminal::new(TestBackend::new(100, 10)).unwrap();
+
+    for (date, size) in [(true, true), (true, false), (false, true), (false, false)] {
+        app.settings.show_created_date = date;
+        app.settings.show_size = size;
+        terminal.draw(|frame| app.draw(frame)).unwrap();
+        let buffer = terminal.backend().buffer();
+        let row: String = (0..100).map(|x| buffer[(x, 2)].symbol()).collect();
+        assert_eq!(row.matches("01.01.1970").count(), if date { 2 } else { 0 });
+        assert_eq!(row.matches("4.2 KB").count(), if size { 2 } else { 0 });
+    }
 }
 
 #[test]

@@ -76,6 +76,43 @@ fn missing_config_file_loads_defaults() {
 }
 
 #[test]
+fn file_listing_reports_creation_time_when_available() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("file.txt");
+    fs::write(&path, b"hello").unwrap();
+    let expected = match fs::symlink_metadata(&path).unwrap().created() {
+        Ok(time) => Some(time),
+        Err(error) if error.kind() == std::io::ErrorKind::Unsupported => None,
+        Err(error) => panic!("unexpected creation time error: {error}"),
+    };
+
+    let entries = StdFileSystem.list_dir(dir.path()).unwrap();
+    assert_eq!(entries[0].created, expected);
+    assert_eq!(entries[0].size, 5);
+}
+
+#[test]
+fn config_file_controls_columns_independently_and_preserves_old_defaults() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("config.toml");
+    let store = TomlConfigStore::new(path.clone());
+
+    for (text, date, size) in [
+        ("show_hidden = true", true, true),
+        ("show_created_date = false", false, true),
+        ("show_size = false", true, false),
+        ("show_created_date = false\nshow_size = false", false, false),
+    ] {
+        fs::write(&path, text).unwrap();
+        let settings = store.load().unwrap();
+        assert_eq!(
+            (settings.show_created_date, settings.show_size),
+            (date, size)
+        );
+    }
+}
+
+#[test]
 fn read_head_caps_the_bytes_and_reports_truncation() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("long.txt");

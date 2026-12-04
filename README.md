@@ -7,6 +7,7 @@ A terminal file manager written in Rust, with a Norton Commander style dual-pane
 ## Features
 
 - **Dual-pane navigation** - two independent panels, each with its own directory and selection
+- **File information** - creation dates and human-readable sizes in both panels, configurable independently
 - **Copy and move** - F5 / F6 copy or move marked items (or the item under the cursor) to the other panel, with a confirmation dialog and live progress
 - **Delete** - F8 deletes marked items (or the item under the cursor), recursively for folders, after a confirmation dialog. The dialog can be turned off with `confirm_delete = false`
 - **Multi-select** - mark several entries with `Insert` and act on them together
@@ -21,6 +22,19 @@ FileCommando is in early development. The following are visible in the UI but no
 
 - **Rename (F2)** shows a "not wired up yet" message in the status bar
 - The `show_hidden` setting is loaded but does not change behavior yet
+
+## File information
+
+Both panels show creation dates and sizes by default. Dates use UTC and the
+`dd.MM.YYYY` format, so the displayed date may differ from the local date near
+midnight. A date is blank when the filesystem does not provide a creation time.
+
+File sizes use decimal units (1 KB = 1,000 bytes), for example `512 B`,
+`4.2 KB`, or `5 MB`. Directories show `<DIR>` instead of a size; symlinks and
+other non-file entries show `-`. On narrow panels, the size column is hidden
+first, followed by the date column if needed, to preserve space for names.
+
+Either column can be turned off in the [configuration](#configuration).
 
 ## Text preview
 
@@ -114,12 +128,27 @@ If the file does not exist, defaults are used. Example:
 ```toml
 show_hidden = false
 confirm_delete = true
+show_created_date = true
+show_size = true
 ```
 
 | Key | Default | Status |
 | --- | --- | --- |
 | `show_hidden` | `false` | Loaded, not applied yet |
 | `confirm_delete` | `true` | Applied: when `true`, F8 asks for confirmation before deleting |
+| `show_created_date` | `true` | Show creation dates in file panels |
+| `show_size` | `true` | Show file sizes in file panels |
+
+Set either option to `false` to hide its column. For example, to hide sizes but
+keep creation dates:
+
+```toml
+show_size = false
+show_created_date = true
+```
+
+Missing settings use their defaults, including in existing configuration files.
+Restart FileCommando after changing the configuration.
 
 ## Development
 
