@@ -27,7 +27,7 @@ impl<'a> MenuBar<'a> {
 
 impl Widget for MenuBar<'_> {
     fn render(self, area: Rect, buf: &mut Buffer) {
-        let help_text = "↑↓ Nav | Tab/←→ Switch | Enter Open | ⌫ Parent | Ins Mark | Ctrl+R Refresh | Q Quit";
+        let help_text = "↑↓ Nav | Tab/←→ Switch | Enter Open | ⌫ Parent | Ins Mark | Ctrl+R Refresh | F10 Quit";
         
         let spans: Vec<Span> = vec![
             Span::styled(help_text, self.theme.menu_label),

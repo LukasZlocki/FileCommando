@@ -45,7 +45,17 @@ impl Widget for StatusBar<'_> {
             Side::Right => "RIGHT",
         };
 
-        let status_text = if self.message.is_empty() {
+        let active_panel = match self.active_side {
+            Side::Left => self.left_panel,
+            Side::Right => self.right_panel,
+        };
+        let detail = if active_panel.search().is_empty() {
+            self.message.to_string()
+        } else {
+            format!("Find: {}", active_panel.search())
+        };
+
+        let status_text = if detail.is_empty() {
             format!(
                 "{}  L: {}/{} | R: {}/{}",
                 active_indicator, left_sel, left_count, right_sel, right_count
@@ -53,7 +63,7 @@ impl Widget for StatusBar<'_> {
         } else {
             format!(
                 "{}  {}  (L: {}/{} | R: {}/{})",
-                active_indicator, self.message, left_sel, left_count, right_sel, right_count
+                active_indicator, detail, left_sel, left_count, right_sel, right_count
             )
         };
 
