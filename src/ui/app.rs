@@ -144,9 +144,13 @@ impl<F: FileSystem + Clone + Send + 'static> App<F> {
                     | Action::Move
                     | Action::Delete
                     | Action::NewFolder
+                    | Action::TypeAhead(_)
             )
         {
             return;
+        }
+        if !matches!(action, Action::TypeAhead(_)) {
+            active_panel(self.active, &mut self.left, &mut self.right).clear_search();
         }
         let result = match action {
             Action::Quit => {
@@ -192,7 +196,13 @@ impl<F: FileSystem + Clone + Send + 'static> App<F> {
             Action::CloseViewer => {
                 if let Some(pane) = self.viewer.take() {
                     self.active = pane.side.other();
+                } else {
+                    self.running = false;
                 }
+                Ok(())
+            }
+            Action::TypeAhead(c) => {
+                active_panel(self.active, &mut self.left, &mut self.right).type_ahead(c);
                 Ok(())
             }
             Action::ToggleMark => {

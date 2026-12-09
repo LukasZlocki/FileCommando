@@ -20,6 +20,7 @@ pub enum Action {
     CloseViewer,
     Confirm,
     Cancel,
+    TypeAhead(char),
 }
 
 /// Keys handled while the new-folder prompt is open. Printable characters are text, not commands.
@@ -55,7 +56,7 @@ pub fn map_dialog_key(key: KeyEvent) -> Option<Action> {
 pub fn map_key(key: KeyEvent) -> Option<Action> {
     let action = match key.code {
         KeyCode::Char('r') if key.modifiers.contains(KeyModifiers::CONTROL) => Action::Refresh,
-        KeyCode::Char('q') | KeyCode::F(10) => Action::Quit,
+        KeyCode::F(10) => Action::Quit,
         KeyCode::Up => Action::Up,
         KeyCode::Down => Action::Down,
         KeyCode::PageUp => Action::PageUp,
@@ -71,6 +72,7 @@ pub fn map_key(key: KeyEvent) -> Option<Action> {
         KeyCode::F(8) => Action::Delete,
         KeyCode::F(7) => Action::NewFolder,
         KeyCode::Esc => Action::CloseViewer,
+        KeyCode::Char(c) if !key.modifiers.contains(KeyModifiers::CONTROL) => Action::TypeAhead(c),
         _ => return None,
     };
     Some(action)

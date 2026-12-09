@@ -18,6 +18,7 @@ pub struct Panel {
     selected: usize,
     pub marked: BTreeSet<PathBuf>,
     pub sort: SortOrder,
+    search: String,
 }
 
 impl Panel {
@@ -112,6 +113,39 @@ impl Panel {
 
     pub fn page_down(&mut self) {
         self.move_selection(10);
+    }
+
+    /// The typed prefix of the current type-ahead search, empty when there is none.
+    pub fn search(&self) -> &str {
+        &self.search
+    }
+
+    pub fn clear_search(&mut self) {
+        self.search.clear();
+    }
+
+    /// Appends `c` to the search prefix and selects the nearest entry, starting at the cursor and
+    /// wrapping around, whose name starts with the prefix (case-insensitive). With no match, the
+    /// selection and prefix stay unchanged.
+    pub fn type_ahead(&mut self, c: char) {
+        let candidate = format!("{}{c}", self.search).to_lowercase();
+        let count = self.entries.len();
+        if count == 0 {
+            return;
+        }
+        let start = self.selected.saturating_sub(self.row_offset());
+        for step in 0..count {
+            let index = (start + step) % count;
+            if self.entries[index]
+                .name
+                .to_lowercase()
+                .starts_with(&candidate)
+            {
+                self.select_entry(index);
+                self.search.push(c);
+                return;
+            }
+        }
     }
 
     pub fn toggle_mark(&mut self) {

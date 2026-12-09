@@ -817,3 +817,78 @@ fn enter_on_binary_text_file_reports_error_and_opens_nothing() {
     assert!(app.viewer().is_none());
     assert!(app.status.contains("not a text file"), "{}", app.status);
 }
+
+fn search_app() -> App<MockFileSystem> {
+    let fs = MockFileSystem::default().with_dir(
+        "/test",
+        vec![
+            MockFileSystem::file("Alpha", 1),
+            MockFileSystem::file("beta", 1),
+            MockFileSystem::file("tamago", 1),
+            MockFileSystem::file("tango", 1),
+            MockFileSystem::file("zulu", 1),
+        ],
+    );
+    let nav = NavigationService::new(fs);
+    App::new(nav, Settings::default(), PathBuf::from("/test")).unwrap()
+}
+
+fn selected_name(app: &App<MockFileSystem>) -> String {
+    app.left
+        .selected_entry()
+        .map(|entry| entry.name.clone())
+        .unwrap_or_default()
+}
+
+#[test]
+fn typing_letters_narrows_search_to_nearest_match() {
+    let mut app = search_app();
+
+    app.handle(Action::TypeAhead('t'));
+    assert_eq!(selected_name(&app), "tamago");
+
+    app.handle(Action::TypeAhead('a'));
+    assert_eq!(selected_name(&app), "tamago");
+
+    app.handle(Action::TypeAhead('n'));
+    assert_eq!(selected_name(&app), "tango");
+    assert_eq!(app.left.search(), "tan");
+}
+
+#[test]
+fn type_ahead_is_case_insensitive_and_wraps_around() {
+    let mut app = search_app();
+    app.left.select_entry(4); // "zulu"
+
+    app.handle(Action::TypeAhead('A'));
+    assert_eq!(selected_name(&app), "Alpha");
+}
+
+#[test]
+fn no_match_keeps_selection_and_prefix() {
+    let mut app = search_app();
+    app.handle(Action::TypeAhead('t'));
+    app.handle(Action::TypeAhead('z'));
+    app.handle(Action::TypeAhead('x'));
+
+    assert_eq!(selected_name(&app), "tamago");
+    assert_eq!(app.left.search(), "t");
+}
+
+#[test]
+fn navigation_clears_search_prefix() {
+    let mut app = search_app();
+    app.handle(Action::TypeAhead('t'));
+    app.handle(Action::Down);
+    assert_eq!(app.left.search(), "");
+}
+
+#[test]
+fn q_types_into_search_and_escape_quits_without_viewer() {
+    let q = KeyEvent::new(KeyCode::Char('q'), KeyModifiers::NONE);
+    assert_eq!(input::map_key(q), Some(Action::TypeAhead('q')));
+
+    let mut app = search_app();
+    app.handle(Action::CloseViewer);
+    assert!(!app.running);
+}

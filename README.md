@@ -11,6 +11,7 @@ A terminal file manager written in Rust, with a Norton Commander style dual-pane
 - **Copy and move** - F5 / F6 copy or move marked items (or the item under the cursor) to the other panel, with a confirmation dialog and live progress
 - **Delete** - F8 deletes marked items (or the item under the cursor), recursively for folders, after a confirmation dialog. The dialog can be turned off with `confirm_delete = false`
 - **Multi-select** - mark several entries with `Insert` and act on them together
+- **Type-ahead search** - type letters in the active panel to jump to the nearest file or folder whose name starts with them, see [Type-ahead search](#type-ahead-search)
 - **Text preview** - press `Enter` on a `.md`, `.markdown` or `.txt` file to read it in the other panel, with Markdown syntax highlighting, see [Text preview](#text-preview)
 - **Background transfers** - copy and move run on a worker thread, so the UI stays responsive
 - **Configuration via TOML** - settings are read from a simple config file
@@ -58,6 +59,16 @@ In `.md` and `.markdown` files the preview colours Markdown syntax. Text size ca
 - Front matter (a `---` block at the top of the file), block quotes, list markers, task boxes (`- [ ]`), horizontal rules and table rows are coloured
 - Inline bold, italic, strikethrough, `code`, links and images are styled; escape a marker with `\` to show it literally
 
+## Type-ahead search
+
+Typing a letter in the active panel moves the selection to the nearest file or folder whose name starts with the typed letters. Each further letter narrows the search, for example `t` finds the first name starting with "t", and `ta` the first name starting with "ta".
+
+- Matching is case-insensitive, and the search starts at the selected row and wraps around the end of the list
+- The status bar shows the search as `Find: <letters>` while it is active
+- A letter with no match is ignored: the selection and the search stay as they were
+- Any other key (arrows, `Enter`, `Backspace`, `Tab`, `Insert`, `F5`-`F8`, and so on) ends the search
+- Each panel keeps its own search, and letters are not used for search while the preview is focused
+
 ## Keyboard Controls
 
 | Key | Action |
@@ -68,7 +79,7 @@ In `.md` and `.markdown` files the preview colours Markdown syntax. Text size ca
 | `Backspace` | Go to the parent directory |
 | `Tab` / `←` / `→` | Switch the active panel (into the preview, when one is open) |
 | `↑` / `↓` / `PageUp` / `PageDown` (preview focused) | Scroll the preview |
-| `Esc` | Close the preview |
+| `Esc` | Close the preview, or quit when no preview is open |
 | `Insert` | Mark or unmark the item under the cursor |
 | `F5` | Copy marked items (or the selected item) to the other panel |
 | `F6` | Move marked items (or the selected item) to the other panel |
@@ -77,7 +88,8 @@ In `.md` and `.markdown` files the preview colours Markdown syntax. Text size ca
 | `Ctrl+R` | Refresh the active panel |
 | `y` / `Enter` | Confirm a dialog |
 | `n` / `Esc` | Cancel a dialog |
-| `q` / `F10` | Quit |
+| Letters (`a`-`z`, and other characters) | Type-ahead search in the active panel, see [Type-ahead search](#type-ahead-search) |
+| `F10` | Quit |
 
 The bottom bar shows the most important keys. The status bar shows the active panel and the position of the selection in each panel.
 
